@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thomas Ivey's Pro Croquet League</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="Thomas Ivey's Pro Croquet League — a 32-bit-era 3D croquet game for your phone. Real ball physics, roquets, croquet shots and a league to conquer. Free in your browser.">
+<meta name="theme-color" content="#0d2416">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pro Croquet">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/img/favicon-16.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Thomas Ivey's Pro Croquet League">
+<meta property="og:description" content="Grab a mallet. Real croquet physics in glorious 32-bit 3D. Roquet your rivals, run the hoops, and take down the Commissioner himself.">
+<meta property="og:image" content="/img/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Thomas Ivey's Pro Croquet League title screen: a low-poly croquet lawn at sunset">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Thomas Ivey's Pro Croquet League">
+<meta name="twitter:description" content="Real croquet physics in glorious 32-bit 3D. Free in your browser.">
+<meta name="twitter:image" content="/img/og-image.png">
+<link rel="preload" href="/fonts/russo-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/style.css">
+<script type="importmap">{ "imports": { "three": "/vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="scanlines"></div>
+
+<!-- Boot -->
+<section id="boot" class="screen active">
+  <div class="boot-inner">
+    <div class="boot-logo">TIPCL</div>
+    <div class="boot-bar"><i id="bootFill"></i></div>
+    <div class="boot-txt" id="bootTxt">MOWING THE LAWN…</div>
+  </div>
+</section>
+
+<!-- Title -->
+<section id="title" class="screen">
+  <div class="logo" id="logo">
+    <div class="logo-top">THOMAS IVEY'S</div>
+    <div class="logo-main"><span class="pro">PRO</span><span class="cro">CROQUET</span></div>
+    <div class="logo-banner"><span>LEAGUE</span></div>
+    <svg class="logo-mallets" viewBox="0 0 120 60" aria-hidden="true">
+      <g stroke="#1a0f08" stroke-width="3" stroke-linejoin="round">
+        <rect x="56" y="-6" width="8" height="66" rx="2" fill="#d9c49a" transform="rotate(-38 60 30)"/>
+        <rect x="56" y="-6" width="8" height="66" rx="2" fill="#d9c49a" transform="rotate(38 60 30)"/>
+        <rect x="20" y="2" width="30" height="14" rx="3" fill="#6b3e22" transform="rotate(-38 35 9)"/>
+        <rect x="70" y="2" width="30" height="14" rx="3" fill="#6b3e22" transform="rotate(38 85 9)"/>
+        <circle cx="60" cy="48" r="10" fill="#c62a22"/>
+      </g>
+      <circle cx="57" cy="45" r="3" fill="#ff9a8a"/>
+    </svg>
+  </div>
+  <div class="press" id="pressStart">TAP TO START</div>
+  <div class="og-tag"><span>REAL CROQUET PHYSICS · 9 LAWNS · 1 COMMISSIONER</span></div>
+  <div class="title-foot">© 1999 IVEY INTERACTIVE · NOT LICENSED BY ANY ACTUAL CROQUET ASSOCIATION</div>
+</section>
+
+<!-- Main menu -->
+<section id="menu" class="screen">
+  <div class="logo small"><div class="logo-top">THOMAS IVEY'S</div><div class="logo-main"><span class="pro">PRO</span><span class="cro">CROQUET</span></div><div class="logo-banner"><span>LEAGUE</span></div></div>
+  <nav class="menu-list">
+    <button data-go="career" class="mbtn primary"><b>THE LEAGUE</b><small>Career · 9 venues · 1 Commissioner</small></button>
+    <button data-go="quick" class="mbtn"><b>EXHIBITION</b><small>Pick a rival &amp; a lawn</small></button>
+    <button data-go="versus" class="mbtn"><b>2 PLAYER</b><small>Pass-and-play on one device</small></button>
+    <button data-go="practice" class="mbtn"><b>HOOP DRILL</b><small>Run every hoop in the fewest strokes</small></button>
+    <div class="menu-row">
+      <button data-go="howto" class="mbtn half"><b>HOW TO PLAY</b></button>
+      <button data-go="options" class="mbtn half"><b>OPTIONS</b></button>
+    </div>
+  </nav>
+</section>
+
+<!-- Career -->
+<section id="career" class="screen scroll">
+  <header class="scr-head"><button class="back" data-back>◀</button><h2>THE LEAGUE</h2><div class="stars-total" id="starsTotal"></div></header>
+  <div id="careerList" class="career-list"></div>
+</section>
+
+<!-- Quick match / versus setup -->
+<section id="setup" class="screen scroll">
+  <header class="scr-head"><button class="back" data-back>◀</button><h2 id="setupTitle">EXHIBITION</h2><div></div></header>
+  <div class="setup-body">
+    <div class="setup-label" id="p1Label">YOU PLAY AS</div>
+    <div class="char-row" id="p1Row"></div>
+    <div class="setup-label" id="p2Label">OPPONENT</div>
+    <div class="char-row" id="p2Row"></div>
+    <div class="setup-label">VENUE</div>
+    <div class="venue-row" id="venueRow"></div>
+    <div class="setup-label">GAME LENGTH</div>
+    <div class="seg" id="formatSeg">
+      <button data-v="mini">3 HOOPS</button><button data-v="short">6 HOOPS</button><button data-v="full">12 HOOPS</button>
+    </div>
+    <button class="mbtn primary go" id="setupGo"><b>PLAY BALL</b></button>
+  </div>
+</section>
+
+<!-- Practice setup -->
+<section id="practice" class="screen scroll">
+  <header class="scr-head"><button class="back" data-back>◀</button><h2>HOOP DRILL</h2><div></div></header>
+  <div class="setup-body">
+    <p class="blurb">Run all six hoops in order, then hit the peg. No opponent, no mercy. Every stroke counts.</p>
+    <div class="setup-label">VENUE</div>
+    <div class="venue-row" id="pVenueRow"></div>
+    <button class="mbtn primary go" id="practiceGo"><b>START DRILL</b></button>
+  </div>
+</section>
+
+<!-- How to play -->
+<section id="howto" class="screen scroll">
+  <header class="scr-head"><button class="back" data-back>◀</button><h2>HOW TO PLAY</h2><div></div></header>
+  <div class="howto">
+    <div class="how-card"><div class="how-ico">↔</div><div><b>AIM</b><p>Drag left/right anywhere on the lawn to turn. Use ◀ ▶ for fine tuning. The dotted line previews where your ball will roll.</p></div></div>
+    <div class="how-card"><div class="how-ico">⇣</div><div><b>SWING</b><p>Pull down on the <em>mallet pad</em> to draw back. Further back = harder. Let go to strike. Pull <em>straight</em> — a crooked swing sends the ball off line.</p></div></div>
+    <div class="how-card"><div class="how-ico">◎</div><div><b>RUN YOUR HOOP</b><p>Hoops must be run in order and in the right direction — follow the floating marker. Running a hoop earns an extra stroke.</p></div></div>
+    <div class="how-card"><div class="how-ico">●●</div><div><b>ROQUET &amp; CROQUET</b><p>Hit your rival's ball (a <em>roquet</em>) to earn a <em>croquet stroke</em>: your ball is placed touching theirs and you send both flying. Then you get one more stroke.</p></div></div>
+    <div class="how-card"><div class="how-ico">S·D·R</div><div><b>CROQUET SHOTS</b><p><b>STOP</b> sends their ball far and yours barely moves. <b>DRIVE</b> sends both. <b>ROLL</b> sends both about the same distance. Use SPLIT to angle your ball away.</p></div></div>
+    <div class="how-card"><div class="how-ico">✕</div><div><b>TURN OVER</b><p>Your turn ends when you miss, or go off the lawn. Each rival ball can only be roqueted once per hoop.</p></div></div>
+    <div class="how-card"><div class="how-ico">▲</div><div><b>PEG OUT</b><p>Run every hoop, then hit the centre peg to win. Tap the screen while balls roll to fast-forward.</p></div></div>
+  </div>
+</section>
+
+<!-- Options -->
+<section id="options" class="screen scroll">
+  <header class="scr-head"><button class="back" data-back>◀</button><h2>OPTIONS</h2><div></div></header>
+  <div class="setup-body opts">
+    <label class="opt"><span>YOUR NAME</span><input id="optName" maxlength="14" autocomplete="off" spellcheck="false"></label>
+    <div class="opt"><span>AIM ASSIST</span><div class="seg" id="optAssist"><button data-v="full">FULL</button><button data-v="guide">GUIDE</button><button data-v="pro">PRO</button></div></div>
+    <div class="opt"><span>SOUND FX</span><input type="range" id="optSfx" min="0" max="1" step="0.05"></div>
+    <div class="opt"><span>MUSIC</span><input type="range" id="optMusic" min="0" max="1" step="0.05"></div>
+    <div class="opt"><span>RESOLUTION</span><div class="seg" id="optRes"><button data-v="low">240p</button><button data-v="med">300p</button><button data-v="high">420p</button></div></div>
+    <div class="opt"><span>VERTEX JITTER</span><div class="seg" id="optJitter"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
+    <div class="opt"><span>DITHERING</span><div class="seg" id="optDither"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
+    <div class="opt"><span>CRT SCANLINES</span><div class="seg" id="optScan"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
+    <button class="mbtn danger" id="optReset"><b>RESET LEAGUE PROGRESS</b></button>
+  </div>
+</section>
+
+<!-- Versus splash -->
+<section id="vs" class="screen">
+  <div class="vs-wrap">
+    <div class="vs-side left" id="vsLeft"></div>
+    <div class="vs-mid"><div class="vs-txt">VS</div><div class="vs-venue" id="vsVenue"></div></div>
+    <div class="vs-side right" id="vsRight"></div>
+  </div>
+  <div class="vs-tip" id="vsTip"></div>
+</section>
+
+<!-- HUD -->
+<section id="hud" class="screen hud">
+  <div class="hud-top">
+    <div class="score-card" id="sc0"></div>
+    <button class="hud-pause" id="pauseBtn" aria-label="Pause">II</button>
+    <div class="score-card right" id="sc1"></div>
+  </div>
+  <div class="hud-obj" id="hudObj"></div>
+  <div class="hud-intro" id="hudIntro"></div>
+  <div id="popups"></div>
+  <div class="hud-banner" id="banner"></div>
+  <div class="ff" id="ffBadge">▶▶ FAST</div>
+  <div id="touch"></div>
+  <div class="hud-bottom" id="aimCtl">
+    <div class="croq" id="croqCtl">
+      <div class="seg small" id="shotSeg"><button data-v="stop">STOP</button><button data-v="drive">DRIVE</button><button data-v="roll">ROLL</button></div>
+      <div class="split"><button id="splitL">◀</button><span id="splitVal">SPLIT 0°</span><button id="splitR">▶</button></div>
+    </div>
+    <div class="aim-row">
+      <div class="nudge">
+        <button id="nudgeL" aria-label="Aim left">◀</button>
+        <button id="nudgeR" aria-label="Aim right">▶</button>
+      </div>
+      <div class="dist" id="distBox"><b id="distVal">—</b><small id="distTag"></small></div>
+      <button class="cam-btn" id="camBtn" aria-label="Camera">CAM</button>
+    </div>
+    <div class="pad" id="pad">
+      <div class="pad-track"><div class="pad-fill" id="padFill"></div><div class="pad-line" id="padLine"></div></div>
+      <div class="pad-knob" id="padKnob"><svg viewBox="0 0 40 40"><rect x="17" y="2" width="6" height="22" fill="#e8d4a8" stroke="#2a1a10" stroke-width="2"/><rect x="5" y="23" width="30" height="13" rx="3" fill="#8a4e28" stroke="#2a1a10" stroke-width="2"/><rect x="9" y="23" width="3" height="13" fill="#d4b04a"/><rect x="28" y="23" width="3" height="13" fill="#d4b04a"/></svg></div>
+      <div class="pad-hint" id="padHint">PULL DOWN<br>TO SWING</div>
+      <div class="pad-pct" id="padPct"></div>
+    </div>
+  </div>
+  <div class="swing-fb" id="swingFb"></div>
+</section>
+
+<!-- Pause -->
+<section id="pause" class="screen modal">
+  <div class="modal-card">
+    <h2>PAUSED</h2>
+    <button class="mbtn" id="resumeBtn"><b>RESUME</b></button>
+    <div class="opt"><span>AIM ASSIST</span><div class="seg" id="pAssist"><button data-v="full">FULL</button><button data-v="guide">GUIDE</button><button data-v="pro">PRO</button></div></div>
+    <button class="mbtn" id="restartBtn"><b>RESTART MATCH</b></button>
+    <button class="mbtn" id="howBtn2"><b>HOW TO PLAY</b></button>
+    <button class="mbtn danger" id="quitBtn"><b>QUIT TO MENU</b></button>
+  </div>
+</section>
+
+<!-- Result -->
+<section id="result" class="screen modal">
+  <div class="modal-card result-card">
+    <div class="res-title" id="resTitle">VICTORY</div>
+    <div class="res-sub" id="resSub"></div>
+    <div class="res-score" id="resScore"></div>
+    <div class="res-goals" id="resGoals"></div>
+    <div class="res-stats" id="resStats"></div>
+    <div class="res-quote" id="resQuote"></div>
+    <div class="res-btns">
+      <button class="mbtn" id="resRetry"><b>REMATCH</b></button>
+      <button class="mbtn primary" id="resNext"><b>CONTINUE</b></button>
+    </div>
+  </div>
+</section>
+
+<!-- Champion -->
+<section id="champion" class="screen modal">
+  <div class="modal-card champ-card">
+    <div class="trophy">🏆</div>
+    <div class="res-title">LEAGUE CHAMPION</div>
+    <p class="champ-txt" id="champTxt"></p>
+    <button class="mbtn primary" id="champOk"><b>TAKE A BOW</b></button>
+  </div>
+</section>
+
+<div id="rotateHint">Best played in portrait — but landscape works too.</div>
+<noscript><div style="position:fixed;inset:0;display:grid;place-items:center;color:#fff;background:#0d2416;font:20px sans-serif;padding:2em;text-align:center">Thomas Ivey's Pro Croquet League needs JavaScript and WebGL.</div></noscript>
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>
