@@ -207,10 +207,10 @@ class HUD {
     const m = game.match;
     if (m.winner != null) return '';
     const b = m.striker;
-    if (m.stroke.type === 'croquet') return 'CROQUET STROKE';
+    if (m.stroke.type === 'croquet') return 'CROQUET · AIM THEIR BALL';
     const t = m.target(b);
     if (t.type === 'peg') return 'HIT THE PEG TO WIN';
-    return `NEXT: HOOP ${t.name} ${t.dir > 0 ? '▼' : '▲'}`;
+    return `NEXT: HOOP ${t.name}`;
   }
 
   turn(game, newTurn) {

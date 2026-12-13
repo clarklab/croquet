@@ -125,11 +125,30 @@ export const sfx = {
   },
 };
 
+// --- Continuous beds: ball rolling on grass, crowd murmur ---
+let rollGain = null, murmurGain = null;
+function loopNoise(freq, q, type = 'bandpass') {
+  const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = ctx.createGain(); g.gain.value = 0;
+  src.connect(f); f.connect(g); src.start();
+  return { g, f };
+}
+export function setRoll(speed) {
+  if (!ctx) return;
+  if (!rollGain) { const n = loopNoise(260, 0.7, 'lowpass'); n.g.connect(sfxBus); rollGain = n; }
+  const v = Math.min(0.22, speed * 0.05);
+  rollGain.g.gain.setTargetAtTime(v, ctx.currentTime, 0.05);
+  rollGain.f.frequency.setTargetAtTime(160 + speed * 90, ctx.currentTime, 0.05);
+}
+
 // --- Ambience: birdsong & distant murmur ---
 let ambTimer = null;
 export function startAmbience(night = false) {
   stopAmbience();
   if (!ctx) return;
+  if (!murmurGain) { const n = loopNoise(420, 0.9); n.g.connect(ambBus); murmurGain = n; }
+  murmurGain.g.gain.setTargetAtTime(0.035, ctx.currentTime, 0.8);
   const tick = () => {
     const t = ctx.currentTime;
     if (night) {
@@ -144,7 +163,11 @@ export function startAmbience(night = false) {
   };
   tick();
 }
-export function stopAmbience() { if (ambTimer) clearTimeout(ambTimer); ambTimer = null; }
+export function stopAmbience() {
+  if (ambTimer) clearTimeout(ambTimer); ambTimer = null;
+  if (murmurGain) murmurGain.g.gain.setTargetAtTime(0, ctx.currentTime, 0.3);
+  if (rollGain) rollGain.g.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+}
 
 // --- Music: a jaunty PS1-style lounge loop sequenced in WebAudio ---
 const SONGS = {

@@ -99,7 +99,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 
 .setup-body { width: min(94vw, 560px); margin: 0 auto; padding: 12px 4px 40px; }
 .setup-label { margin: 16px 0 8px; font-size: 15px; color: var(--gold); letter-spacing: 2px; text-shadow: 2px 2px 0 var(--ink); }
-.char-row, .venue-row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; scroll-snap-type: x mandatory; touch-action: pan-x; }
+.char-row, .venue-row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; scroll-snap-type: x mandatory; touch-action: pan-x pan-y; }
 .chip { flex: 0 0 auto; width: 86px; scroll-snap-align: start; background: #102a18; border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); padding: 4px; text-align: center; }
 .chip img { width: 100%; aspect-ratio: 1; image-rendering: pixelated; display: block; background: #2a4a3a; }
 .chip span { display: block; font-size: 11px; margin-top: 4px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -175,11 +175,11 @@ input[type=range] { width: 100%; accent-color: var(--gold); }
 .hud-obj:empty { display: none; }
 .hud-intro { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; z-index: 4; }
 .hud-intro.on { display: flex; }
-.hud-intro .iv { font-size: clamp(26px, 8vw, 54px); font-style: italic; color: #fff; text-shadow: 4px 4px 0 var(--ink); transform: skewX(-8deg); animation: logoIn .6s both; }
+.hud-intro .iv { max-width: 92vw; line-height: 1; font-size: clamp(24px, 7.2vw, 54px); font-style: italic; color: #fff; text-shadow: 4px 4px 0 var(--ink); transform: skewX(-8deg); animation: logoIn .6s both; }
 .hud-intro .im { font-family: var(--pixel); font-size: 22px; color: var(--gold); text-shadow: 2px 2px 0 #000; margin-top: 4px; }
 .hud-intro .is { position: absolute; bottom: calc(30px + var(--safe-b)); font-family: var(--pixel); font-size: 20px; color: #fff; animation: blink 1s steps(2) infinite; text-shadow: 2px 2px 0 #000; }
 
-#popups { position: absolute; left: 0; right: 0; top: 30%; height: 0; z-index: 5; pointer-events: none; }
+#popups { position: absolute; left: 0; right: 0; top: 24%; height: 0; z-index: 5; pointer-events: none; }
 .pop { position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%); text-align: center; white-space: nowrap; animation: pop 1.6s cubic-bezier(.2,1.6,.4,1) forwards; }
 .pop b { display: block; font-weight: 400; font-size: clamp(34px, 11vw, 70px); font-style: italic; transform: skewX(-10deg); color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 5px 5px 0 var(--ink); letter-spacing: 1px; }
 .pop small { display: inline-block; margin-top: 2px; font-family: var(--pixel); font-size: 22px; background: var(--ink); color: var(--gold); padding: 0 10px; }
@@ -187,7 +187,7 @@ input[type=range] { width: 100%; accent-color: var(--gold); }
 .pop.roquet b { background: linear-gradient(180deg, #fff, #9fd0ff 45%, #2a6ae8); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .pop.bad b { background: linear-gradient(180deg, #fff, #ffb0a0 45%, #d83a2a); -webkit-background-clip: text; background-clip: text; color: transparent; font-size: clamp(26px, 8vw, 48px); }
 @keyframes pop { 0% { transform: translate(-50%, -50%) scale(.2) rotate(-6deg); opacity: 0; } 15% { transform: translate(-50%, -50%) scale(1.15) rotate(2deg); opacity: 1; } 25% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; transform: translate(-50%, -60%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -90%) scale(.9); } }
-.hud-banner { position: absolute; left: 0; right: 0; top: 52%; text-align: center; pointer-events: none; z-index: 4; display: none; }
+.hud-banner { position: absolute; left: 0; right: 0; top: 38%; text-align: center; pointer-events: none; z-index: 4; display: none; }
 .hud-banner.on { display: block; animation: bannerIn .35s cubic-bezier(.2,1.4,.4,1); }
 @keyframes bannerIn { from { transform: scaleY(0); } }
 .hud-banner .bb { display: inline-block; background: linear-gradient(180deg, rgba(10,28,16,.95), rgba(5,14,8,.95)); border-top: 3px solid var(--gold); border-bottom: 3px solid var(--gold); padding: 6px 40px 5px; transform: skewX(-12deg); }

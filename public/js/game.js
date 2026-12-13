@@ -8,7 +8,7 @@ import { stepSim, runSim, DT, BALL_R, dirFromAngle, cloneBalls } from './physics
 import { planShot, speedFor } from './ai.js';
 import { Particles, DotTrail } from './fx.js';
 import { ps1Mat } from './ps1.js';
-import { sfx, startAmbience, playMusic } from './audio.js';
+import { sfx, startAmbience, playMusic, setRoll } from './audio.js';
 
 const VMAX = 10;
 const PEXP = 1.55;
@@ -363,8 +363,11 @@ export class Game {
           this.processEvents();
         }
         this.syncBalls(this.sim.balls);
+        let vmax = 0;
+        for (const b of this.sim.balls) if (b.inPlay && b.moving) vmax = Math.max(vmax, Math.hypot(b.vx, b.vz));
+        setRoll(vmax * Math.min(1.5, slow * this.speedMul));
         this.updateCamera(dt);
-        if (this.sim.done) this.finishStroke();
+        if (this.sim.done) { setRoll(0); this.finishStroke(); }
         break;
       }
       case 'result': {

@@ -6,7 +6,7 @@ import { CHARACTERS, VENUES, TIERS, makeCourse } from './data.js';
 import { World, applyTime } from './world.js';
 import { Character } from './models.js';
 import { Game } from './game.js';
-import { initAudio, sfx, playMusic, setVolumes, stopAmbience, startAmbience } from './audio.js';
+import { initAudio, sfx, playMusic, setVolumes, stopAmbience, startAmbience, setRoll } from './audio.js';
 
 const SAVE_KEY = 'tipcl.save.v1';
 const TIPS = [
@@ -156,7 +156,10 @@ class App {
   // ---------- menus ----------
   bindMenus() {
     const unlockAudio = () => { initAudio(); setVolumes(this.settings.sfx, this.settings.music); };
-    window.addEventListener('pointerdown', unlockAudio, { once: false, passive: true });
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('touchend', unlockAudio, { passive: true });
+    window.addEventListener('click', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio, { passive: true });
     $('#title').addEventListener('click', () => { unlockAudio(); sfx.ui(); playMusic('menu'); this.toMenu(); });
     $$('[data-go]').forEach(b => b.addEventListener('click', () => { sfx.ui(); this.go(b.dataset.go); }));
     $$('[data-back]').forEach(b => b.addEventListener('click', () => { sfx.back(); this.toMenu(); }));
@@ -346,6 +349,7 @@ class App {
   pause() {
     if (!this.game || this.paused) return;
     this.paused = true;
+    setRoll(0);
     this.pauseAssistSet(this.settings.assist);
     this.ui.modal('pause', true);
   }
@@ -423,7 +427,7 @@ class App {
     if (this.pendingChampion) {
       this.pendingChampion = false;
       this.save.champion = true; this.persist();
-      $('#champTxt').innerHTML = `You have beaten Thomas Ivey on his own lawn.<br><br>The Commissioner hands over the Golden Mallet with the faintest of nods. Your name, <b>${esc(this.settings.name)}</b>, will be engraved on the clubhouse board — just below his. Seventeen times.`;
+      $('#champTxt').innerHTML = `You have beaten Thomas Ivey on his own lawn.<br><br>The Commissioner hands over the Golden Mallet with the faintest of nods. Your name, <b>${esc(this.settings.name)}</b>, will be engraved on the clubhouse honours board, directly beneath his seventeen previous titles.`;
       this.ui.modal('champion', true);
       return;
     }
