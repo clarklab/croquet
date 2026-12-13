@@ -1,5 +1,5 @@
 // Low-poly models: balls, mallets, hoops, peg, player characters and spectators.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { ps1Mat, mergeParts, mtx } from './ps1.js';
 import { faceTex, hairTex, torsoTex, glassesTex, ballTex, shadowTex, shade } from './textures.js';
 import { BALL_R } from './physics.js';

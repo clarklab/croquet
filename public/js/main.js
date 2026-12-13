@@ -1,5 +1,5 @@
 // App shell: boot, title scene, menus, career progression, saves, main loop.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { PS1Renderer, SHARED } from './ps1.js';
 import { UI, segBind, $, $$, esc } from './ui.js';
 import { CHARACTERS, VENUES, TIERS, makeCourse } from './data.js';
@@ -111,6 +111,7 @@ class App {
       ctx.fillStyle = 'rgba(0,0,0,0.12)';
       for (let y = 0; y < size; y += 3) ctx.fillRect(0, y, size, 1);
       this.portraits[id] = canvas.toDataURL();
+      if (id === 'thomas') { const keep = document.createElement('canvas'); keep.width = keep.height = size; keep.getContext('2d').drawImage(canvas, 0, 0); World.commissioner = keep; }
     }
     r.setRenderTarget(null);
     SHARED.uRes.value.copy(oldRes);

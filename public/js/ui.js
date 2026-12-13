@@ -243,7 +243,9 @@ class HUD {
     const el = $('#hudIntro');
     const c = game.cfg;
     const sub = c.mode === 'practice' ? 'HOOP DRILL' : `${c.sides[0].name.toUpperCase()}  vs  ${c.sides[1].name.toUpperCase()}`;
-    el.innerHTML = `<div class="iv">${esc(c.venue.name.toUpperCase())}</div><div class="im">${esc(sub)} · ${({ mini: 3, short: 6, full: 12 })[c.format]} HOOPS</div><div class="is">TAP TO SKIP</div>`;
+    const boss = c.sides.some(s => s.char.id === 'thomas' && s.isAI);
+    const bossLine = boss ? `<div class="im boss">${c.venue.id === 'ivey' ? 'THE COMMISSIONER HAS NEVER LOST ON HIS OWN LAWN' : 'THE COMMISSIONER HAS ENTERED THE LAWN'}</div>` : '';
+    el.innerHTML = `<div class="iv">${esc(c.venue.name.toUpperCase())}</div><div class="im">${esc(sub)} · ${({ mini: 3, short: 6, full: 12 })[c.format]} HOOPS</div>${bossLine}<div class="is">TAP TO SKIP</div>`;
     el.classList.add('on');
     this.aimControls(false);
     $('#hudObj').textContent = '';

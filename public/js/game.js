@@ -1,5 +1,5 @@
 // Match controller: aiming, swinging, ball simulation playback, cameras, AI turns, presentation.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { World } from './world.js';
 import { Match, SPIN } from './match.js';
 import { makeCourse, COMMENTARY, pick, BALL_COLORS } from './data.js';

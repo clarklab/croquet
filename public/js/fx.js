@@ -1,5 +1,5 @@
 // Tiny particle system (instanced billboard quads) and aim-guide dot trails.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { ps1Mat } from './ps1.js';
 
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();

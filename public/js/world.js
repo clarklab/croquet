@@ -1,5 +1,5 @@
 // Venue construction: lawn, hoops, peg, surroundings, buildings, crowd, sky & lighting.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { ps1Mat, mergeParts, mtx, SHARED, nearestTex } from './ps1.js';
 import * as TX from './textures.js';
 import { makeHoop, makePeg, Spectator } from './models.js';
@@ -93,6 +93,38 @@ export class World {
     this.buildCrowd();
     if (T.flood) this.buildFloodlights();
     this.buildScoreboard();
+    this.buildCommissionerBanner();
+  }
+
+  // A big hanging banner of the league's Commissioner, Thomas Ivey, at every venue
+  buildCommissionerBanner() {
+    if (!World.commissioner) return;
+    const c = document.createElement('canvas'); c.width = 192; c.height = 64;
+    const g = c.getContext('2d');
+    g.fillStyle = '#14361f'; g.fillRect(0, 0, 192, 64);
+    g.fillStyle = '#e8c25a'; g.fillRect(0, 0, 192, 3); g.fillRect(0, 61, 192, 3);
+    g.drawImage(World.commissioner, 4, 4, 56, 56);
+    g.strokeStyle = '#e8c25a'; g.lineWidth = 2; g.strokeRect(4, 4, 56, 56);
+    g.textAlign = 'left'; g.fillStyle = '#e8c25a'; g.font = 'bold 10px sans-serif';
+    g.fillText('PRO CROQUET LEAGUE', 68, 18);
+    g.fillStyle = '#ffffff'; g.font = 'bold 17px sans-serif';
+    g.fillText('THOMAS IVEY', 68, 38, 120);
+    g.fillStyle = '#cfe7c6'; g.font = '10px sans-serif';
+    g.fillText('COMMISSIONER', 68, 53);
+    const tex = nearestTex(c);
+    const { W, L, margin } = this.course;
+    const grp = new THREE.Group();
+    const ban = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 1.5, 4, 1), ps1Mat({ map: tex, side: THREE.DoubleSide, wave: 0.15 }));
+    ban.position.y = 3.1;
+    grp.add(ban);
+    const posts = mergeParts([
+      { geo: cyl(0.06, 0.07, 4, 6), color: '#e8e4da', matrix: mtx(-2.35, 2, 0) },
+      { geo: cyl(0.06, 0.07, 4, 6), color: '#e8e4da', matrix: mtx(2.35, 2, 0) },
+      { geo: cyl(0.03, 0.03, 4.8, 4), color: '#e8e4da', matrix: mtx(0, 3.9, 0, 0, 0, Math.PI / 2) },
+    ]);
+    grp.add(new THREE.Mesh(posts, ps1Mat({ vertexColors: true })));
+    grp.position.set(W * 0.22, 0, -(L / 2 + margin + 3.5));
+    this.add(grp);
   }
 
   add(o) { this.scene.add(o); return o; }

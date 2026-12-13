@@ -1,6 +1,6 @@
 // PS1-style rendering: low internal resolution, vertex snapping (jitter), affine texture
 // warping, Gouraud vertex lighting, 15-bit colour with ordered dithering, distance fog.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 
 THREE.ColorManagement.enabled = false;
 

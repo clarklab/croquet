@@ -110,7 +110,7 @@ export const CHARACTERS = {
       top: '#141417', coat: true, shirt: '#2a2a2e', trousers: '#1b1b1f',
       beard: '#8a8078', beardDark: '#4a3a30', glasses: '#5a3420', rectGlasses: true, hat: null,
     },
-    skill: 0.95,
+    skill: 0.92,
     boss: true,
   },
 };
