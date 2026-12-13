@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no"
+    />
+    <title>Thomas Ivey's Pro Croquet League</title>
+    <meta
+      name="description"
+      content="Swing for gold with Thomas Ivey in a 3D croquet game. Play three lawns solo, take on the CPU or challenge a friend on one device."
+    />
+    <meta name="theme-color" content="#071634" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Thomas Ivey's Pro Croquet League" />
+    <meta
+      property="og:description"
+      content="Three lawns. One mallet. A 3D croquet showdown in your browser."
+    />
+    <meta property="og:image" content="/social.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Thomas Ivey with his croquet mallet at the clubhouse"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="/social.jpg" />
+    <link rel="icon" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/touch.png" />
+    <link rel="manifest" href="/league.webmanifest" />
+    <link rel="preload" as="image" href="/title.webp" />
+    <link rel="preload" as="image" href="/thomas.webp" />
+  </head>
+  <body>
+    <main id="app">
+      <section id="home">
+        <div id="leaves" aria-hidden="true"></div>
+        <img class="hero" src="/thomas.webp" alt="" draggable="false" />
+        <div class="homeUI">
+          <h1>
+            <img
+              src="/title.webp"
+              alt="Thomas Ivey's Pro Croquet League"
+              draggable="false"
+            />
+          </h1>
+          <nav id="links" aria-label="Main menu"></nav>
+        </div>
+        <div id="utility"></div>
+      </section>
+      <section id="game" hidden>
+        <canvas
+          id="world"
+          aria-label="Croquet lawn. Drag left or right to aim. Hold and release Swing to shoot."
+        ></canvas>
+        <button id="intro" hidden aria-label="Skip player introduction">
+          <span id="playerName">Thomas Ivey<small id="venue"></small></span>
+        </button>
+        <div id="hud">
+          <div id="stats" class="panel"></div>
+          <div id="options"></div>
+          <div id="target"></div>
+          <div id="toast" role="status"></div>
+          <div id="console">
+            <div id="tip"></div>
+            <div id="power">
+              <div id="fill"></div>
+              <div id="sweet"></div>
+              <div id="mark"></div>
+            </div>
+            <div id="controls"></div>
+          </div>
+        </div>
+      </section>
+      <dialog id="popup"></dialog>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

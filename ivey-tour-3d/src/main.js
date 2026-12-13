@@ -1,0 +1,750 @@
+import './style.css'
+import { $, icon, small, btn, map, pad } from './ui.js'
+import * as audio from './sound.js'
+import {
+  courses,
+  field,
+  newBall,
+  computer,
+  step,
+  strike,
+  suggestion,
+  linedUp,
+  distance,
+  direction,
+  clamp,
+  wrap,
+  dt,
+  powerFor,
+  MAX,
+} from './physics.js'
+
+const popup = $('popup'),
+  home = $('home'),
+  game = $('game')
+const best = audio.read('records-v1', {}),
+  modes = ['Solo', 'Vs CPU', '2 Players']
+let course = 0,
+  mode = 0,
+  view,
+  render,
+  state,
+  arena,
+  balls,
+  screen,
+  request,
+  last,
+  carry,
+  hold,
+  drag,
+  loading = false
+$('links').innerHTML =
+  btn('Play game', 'play', 'play', true) +
+  btn('How to play', 'help', 'help') +
+  btn('Records', 'records', 'trophy')
+$('utility').innerHTML =
+  small('Sound', 'audio', 'sound') +
+  (document.fullscreenEnabled ? small('Fullscreen', 'expand') : '')
+$('options').innerHTML =
+  small('Course map', 'map') + small('Pause game', 'pause')
+$('controls').innerHTML =
+  small('Aim left', 'left') +
+  small('Aim right', 'right') +
+  small('Center aim', 'aim') +
+  btn('Hold to swing', 'swing', null, true)
+const swingButton = document.querySelector('[data-action=swing]')
+for (let i = 0; i < 12; i++) {
+  const leaf = document.createElement('i')
+  leaf.style.cssText =
+    '--x:' +
+    Math.random() * 85 +
+    '%;--d:-' +
+    Math.random() * 15 +
+    's;--t:' +
+    (9 + Math.random() * 9) +
+    's'
+  $('leaves').append(leaf)
+}
+function soundIcon() {
+  $('audio').innerHTML = icon(audio.enabled ? 'sound' : 'mute')
+  $('audio').ariaLabel = $('audio').title = audio.enabled
+    ? 'Mute sound'
+    : 'Enable sound'
+}
+soundIcon()
+function modal(id, title, html, closable = true) {
+  screen = id
+  hold = drag = null
+  popup.innerHTML =
+    '<header><h2 id="heading">' +
+    title +
+    '</h2>' +
+    (closable
+      ? '<button class="close" data-action="back" aria-label="Close">' +
+        icon('close') +
+        '</button>'
+      : '') +
+    '</header><div class="content">' +
+    html +
+    '</div>'
+  popup.setAttribute('aria-labelledby', 'heading')
+  if (!popup.open) popup.showModal()
+  popup.scrollTop = 0
+  popup.querySelector('.primary')?.focus({ preventScroll: true })
+}
+function close() {
+  screen = ''
+  popup.close()
+  last = performance.now()
+}
+function back() {
+  if (screen === 'finish' || loading) return
+  if (['help', 'confirm', 'restart'].includes(screen) && state) pause()
+  else close()
+}
+popup.addEventListener('cancel', (e) => {
+  e.preventDefault()
+  back()
+})
+popup.addEventListener('click', (e) => {
+  const r = popup.getBoundingClientRect()
+  if (
+    e.target === popup &&
+    (e.clientX < r.left ||
+      e.clientX > r.right ||
+      e.clientY < r.top ||
+      e.clientY > r.bottom)
+  )
+    back()
+})
+function courseList(records) {
+  return (
+    '<div class="list">' +
+    courses
+      .map(
+        (c, i) =>
+          '<button class="row" data-action="course' +
+          i +
+          '" aria-pressed="' +
+          (!records && course === i) +
+          '"><canvas width="104" height="112"></canvas><span><b>' +
+          c.name +
+          '</b><small>' +
+          (records
+            ? best[i]
+              ? best[i] + ' strokes · Par ' + c.par
+              : 'No solo score yet'
+            : c.path.length - 1 + ' hoops · Par ' + c.par) +
+          '</small></span>' +
+          (records
+            ? best[i] && best[i] <= c.par
+              ? icon('trophy')
+              : icon('right')
+            : i === course
+              ? icon('check')
+              : '') +
+          '</button>',
+      )
+      .join('') +
+    '</div>'
+  )
+}
+function cups() {
+  return courses.filter((c, i) => best[i] <= c.par).length
+}
+function progress() {
+  return (
+    '<div class="cup"><div>' +
+    icon('trophy') +
+    'League Cup · ' +
+    cups() +
+    '/3</div>' +
+    (cups() === 3
+      ? 'Champion! Golden mallet unlocked.'
+      : 'Finish at par or better on every lawn to unlock the golden mallet.') +
+    '</div>'
+  )
+}
+function menus(records = false) {
+  modal(
+    records ? 'records' : 'play',
+    records ? 'Solo records' : 'Play game',
+    records
+      ? progress() + courseList(true) + btn('Back', 'back')
+      : '<div class="modes">' +
+          modes
+            .map(
+              (m, i) =>
+                '<button class="mode" aria-pressed="' +
+                (mode === i) +
+                '" data-action="mode' +
+                i +
+                '">' +
+                m +
+                '</button>',
+            )
+            .join('') +
+          '</div><p>' +
+          [
+            'Make par on all three lawns to win the League Cup.',
+            'Race the blue ball to the finishing peg.',
+            'Take turns on one device. Red goes first.',
+          ][mode] +
+          '</p>' +
+          courseList(false) +
+          btn('Start round', 'start', 'play', true),
+  )
+  popup.querySelectorAll('canvas').forEach((c, i) => map(c, field(i)))
+}
+function help() {
+  modal(
+    'help',
+    'How to play',
+    '<p><strong>01 &nbsp; Run the hoops</strong><br>Roll through each marked hoop in order, from either side. Hit the striped peg to finish. Beat par to improve your solo score.</p>' +
+      '<p><strong>02 &nbsp; Line up</strong><br>Drag across the lawn or use the arrows. Yellow dots mean a clear angle. If the hoop is side-on, move around it first. The crosshair resets your aim.</p>' +
+      '<p><strong>03 &nbsp; Swing</strong><br>Hold Swing or the space bar. Release in the green zone for enough power to reach the target. The ring shows where you’d stop on open grass.</p>' +
+      '<p><strong>04 &nbsp; Head to head</strong><br>First to finish wins. Earn one extra turn by running a hoop or hitting the other ball. Ball hits only earn a bonus once per turn.</p>' +
+      btn('Got it', 'back', 'check', true),
+  )
+}
+function pause() {
+  if (!state || screen === 'finish') return
+  cancelInput()
+  modal(
+    'pause',
+    'Paused',
+    '<p>' +
+      arena.name +
+      ' · ' +
+      modes[mode] +
+      '</p>' +
+      btn('Resume', 'back', 'play', true) +
+      btn(
+        audio.enabled ? 'Sound on' : 'Sound off',
+        'audio',
+        audio.enabled ? 'sound' : 'mute',
+      ) +
+      btn('How to play', 'help', 'help') +
+      btn('Restart round', 'restart') +
+      btn('Main menu', 'confirm'),
+  )
+}
+function showMap() {
+  cancelInput()
+  modal(
+    'map',
+    arena.name,
+    '<canvas width="400" height="560" style="width:min(100%,36vh);margin:auto;border-radius:6px"></canvas><p class="center">Follow the dotted route to the peg.</p>' +
+      btn('Back to lawn', 'back', 'play', true),
+  )
+  map(popup.querySelector('canvas'), arena, balls, state.turn)
+}
+function menu() {
+  close()
+  cancelAnimationFrame(request)
+  view?.dispose()
+  view = state = null
+  game.hidden = true
+  home.hidden = false
+  audio.ambience(false)
+}
+function finish(winner) {
+  state.phase = 'end'
+  const n = balls[winner].shots
+  const prior = cups()
+  const record = !mode && (!best[course] || n < best[course])
+  if (record) {
+    best[course] = n
+    audio.write('records-v1', best)
+  }
+  const won = prior < 3 && cups() === 3
+  const label = won
+    ? 'League champion!'
+    : mode
+      ? player(winner) + ' wins!'
+      : n < arena.par
+        ? 'Under par!'
+        : n === arena.par
+          ? 'On par!'
+          : 'Round complete'
+  modal(
+    'finish',
+    label,
+    '<div class="medal">' +
+      icon('trophy') +
+      '</div><p class="center">' +
+      arena.name +
+      (record ? ' · New personal best!' : '') +
+      '</p><div class="result">' +
+      (mode
+        ? balls
+            .map(
+              (a, i) =>
+                '<div><b>' + a.shots + '</b>' + player(i) + ' strokes</div>',
+            )
+            .join('')
+        : '<div><b>' +
+          n +
+          '</b>Strokes</div><div><b>' +
+          arena.par +
+          '</b>Par</div><div><b>' +
+          best[course] +
+          '</b>Best</div>') +
+      '</div>' +
+      (!mode ? progress() : '') +
+      btn('Next course', 'next', 'play', true) +
+      btn('Play again', 'start') +
+      btn('Main menu', 'home'),
+    false,
+  )
+}
+const introduced = new Set()
+function skipIntro() {
+  if (!state) return
+  state.introTime = 3
+  $('hud').hidden = false
+  $('intro').hidden = true
+}
+$('intro').addEventListener('click', skipIntro)
+async function start() {
+  if (loading) return
+  loading = true
+  cancelAnimationFrame(request)
+  modal('loading', courses[course].name, '<p>Preparing the lawn…</p>', false)
+  await new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve)),
+  )
+  try {
+    const { renderer, matchView } = await import('./view.js')
+    view?.dispose()
+    view = null
+    render ??= renderer($('world'))
+    arena = field(course)
+    balls = [newBall(arena.start)]
+    if (mode)
+      balls.push(
+        newBall({
+          ...arena.start,
+          x: arena.start.x + 0.52,
+          z: arena.start.z + 0.35,
+        }),
+      )
+    const intro =
+      !introduced.has(course) &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    state = { time: 0, turn: 0, usedBonus: false, introTime: intro ? 0 : 3 }
+    view = await matchView(render, arena, balls, cups() === 3)
+    introduced.add(course)
+    $('hud').hidden = intro
+    $('intro').hidden = !intro
+    $('venue').textContent = arena.name + ' · Par ' + arena.par
+    home.hidden = true
+    game.hidden = false
+    resetShot(true)
+    carry = 0
+    audio.ambience(true)
+    close()
+    request = requestAnimationFrame(frame)
+  } catch (e) {
+    console.error(e)
+    state = null
+    home.hidden = false
+    game.hidden = true
+    modal(
+      'error',
+      'Couldn’t start',
+      '<p>Check your connection and enable WebGL 2 in your browser, then try again.</p>' +
+        btn('Retry', 'start', null, true),
+    )
+  } finally {
+    loading = false
+  }
+}
+document.addEventListener('click', (e) => {
+  const button = e.target.closest('button[data-action]')
+  if (!button || loading) return
+  const a = button.dataset.action
+  if (['left', 'right', 'swing'].includes(a)) {
+    if (e.detail === 0 && ready() && a !== 'swing')
+      state.aim += a === 'left' ? -0.009 : 0.009
+    return
+  }
+  audio.start()
+  if (a !== 'audio') audio.click()
+  if (a.startsWith('course')) {
+    course = +a.at(-1)
+    if (screen === 'records') mode = 0
+    menus()
+    return
+  }
+  if (a.startsWith('mode')) {
+    mode = +a.at(-1)
+    menus()
+    return
+  }
+  switch (a) {
+    case 'play':
+      menus()
+      break
+    case 'records':
+      menus(true)
+      break
+    case 'help':
+      help()
+      break
+    case 'back':
+      back()
+      break
+    case 'map':
+      showMap()
+      break
+    case 'audio':
+      audio.toggle()
+      soundIcon()
+      if (screen === 'pause') pause()
+      break
+    case 'expand':
+      ;(document.fullscreenElement
+        ? document.exitFullscreen()
+        : document.documentElement.requestFullscreen()
+      ).catch(() => {})
+      break
+    case 'pause':
+      pause()
+      break
+    case 'home':
+      menu()
+      break
+    case 'next':
+      course = (course + 1) % courses.length
+      start()
+      break
+    case 'start':
+      start()
+      break
+    case 'confirm':
+    case 'restart':
+      modal(
+        a,
+        a === 'confirm' ? 'Leave round?' : 'Restart round?',
+        '<p>Your progress in this round will be lost.</p>' +
+          btn('Keep playing', 'resume', 'play', true) +
+          btn(
+            a === 'confirm' ? 'Leave round' : 'Restart',
+            a === 'confirm' ? 'home' : 'start',
+          ),
+      )
+      break
+    case 'resume':
+      close()
+      break
+    case 'aim':
+      if (ready()) state.aim = direction(active(), state.plan)
+      break
+  }
+})
+const active = () => balls[state.turn],
+  goal = () => arena.goals[active().next]
+const cpu = () => mode === 1 && state.turn === 1
+const ready = () => state && !screen && !cpu() && state.phase === 'aim'
+const player = (i) =>
+  i === 1 ? (mode === 1 ? 'CPU' : 'Blue') : mode === 1 ? 'You' : 'Red'
+function resetShot(first = false) {
+  const b = active(),
+    g = goal(),
+    plan = suggestion(b, g)
+  const offset = first ? 0 : b.shots % 2 ? -0.094 : 0.085
+  Object.assign(state, {
+    phase: 'aim',
+    phaseTime: 0,
+    aim: direction(b, plan) + offset,
+    plan,
+    power: 0,
+    swing: 0.035,
+    rollingTime: 0,
+    passed: false,
+    roquet: false,
+    winner: null,
+    toast: '',
+    until: 0,
+    bot: null,
+    wait: first ? 0 : 0.46,
+  })
+  const range = distance(b, plan)
+  state.lo = powerFor(range + (plan === g ? 0.16 : -0.29))
+  state.hi = powerFor(range + (plan === g ? 1.57 : 0.42))
+  if (cpu()) state.bot = computer(arena, balls)
+  updateStats()
+}
+function updateStats() {
+  const b = active()
+  $('stats').innerHTML =
+    '<small>' +
+    arena.name +
+    ' &nbsp; / &nbsp; PAR ' +
+    arena.par +
+    '</small><i style="background:' +
+    (state.turn ? '#2644eb' : '#ea101d') +
+    '"></i>' +
+    (mode ? player(state.turn) + ' · ' : '') +
+    'Stroke ' +
+    pad(b.shots + (state.phase === 'roll' ? 0 : 1)) +
+    ' &nbsp; <em>' +
+    Math.min(b.next, arena.goals.length - 1) +
+    '/' +
+    (arena.goals.length - 1) +
+    ' hoops</em>'
+}
+function tell(msg, duration = 1.2) {
+  state.toast = msg
+  state.until = state.time + duration
+}
+function hitEvent(type, b, v) {
+  if (state.winner !== null) return
+  audio.effect(type, v)
+  if (type === 'peg' || type === 'hoop') {
+    view.burst(b, state.time)
+    if (type === 'peg') {
+      state.winner = balls.indexOf(b)
+      state.winTime = state.time
+      tell('Peg hit!', 2)
+    } else {
+      if (b === active()) {
+        state.passed = true
+        state.usedBonus = false
+      }
+      tell(
+        (b !== active() ? player(balls.indexOf(b)) + ' · ' : '') +
+          'Hoop ' +
+          b.next +
+          ' cleared!',
+      )
+    }
+    updateStats()
+  }
+  if (type === 'roquet' && !state.usedBonus && !state.roquet) {
+    state.roquet = true
+    tell('Roquet! Extra shot')
+  }
+  if (type === 'post' && v > 0.32 && !state.passed) tell('Off the post!', 0.88)
+}
+function nextTurn() {
+  if (mode && !state.passed && !state.roquet) {
+    state.turn = 1 - state.turn
+    state.usedBonus = false
+  } else if (state.roquet && !state.passed) state.usedBonus = true
+  resetShot()
+}
+function charge() {
+  if (!ready()) return
+  audio.start()
+  hold = drag = null
+  state.phase = 'charge'
+  state.phaseTime = 0
+}
+function release() {
+  if (state?.phase !== 'charge' || cpu()) return
+  state.power = Math.max(0.09, state.power)
+  state.phase = 'hit'
+  state.phaseTime = 0
+}
+function cancelInput() {
+  hold = drag = null
+  if (state?.phase === 'charge' && !cpu()) {
+    state.phase = 'aim'
+    state.swing = 0.035
+    state.power = 0
+  }
+}
+function animate(delta) {
+  const s = state,
+    b = active()
+  s.time += delta
+  s.phaseTime += delta
+  if (s.phase === 'aim') {
+    if (cpu()) {
+      s.aim += wrap(s.bot.aim - s.aim) * (1 - Math.exp(-delta * 6))
+      if (s.phaseTime > 1.12) {
+        s.aim = s.bot.aim
+        s.phase = 'charge'
+        s.phaseTime = 0
+      }
+    } else if (hold && s.time - hold.start > 0.21) {
+      s.aim += hold.dir * delta * clamp((s.time - hold.start) * 0.7, 0.27, 1.5)
+    }
+  } else if (s.phase === 'charge') {
+    // Widen the time available for a controlled release near the target.
+    const extra = cpu() ? 0 : 0.115
+    const period = 1.48 + extra
+    const t = period - Math.abs(period - (s.phaseTime % (period * 2)))
+    const start = 1.48 * s.lo,
+      end = 1.48 * s.hi + extra
+    s.power =
+      t <= start
+        ? t / 1.48
+        : t >= end
+          ? (t - extra) / 1.48
+          : s.lo + ((s.hi - s.lo) * (t - start)) / (end - start)
+    s.swing = 0.035 + s.power * 0.83
+    if (cpu() && (s.power >= s.bot.power || s.phaseTime >= 1.48)) {
+      s.power = s.bot.power
+      s.phase = 'hit'
+      s.phaseTime = 0
+    }
+  } else if (s.phase === 'hit') {
+    const t = clamp(s.phaseTime / 0.148, 0, 1)
+    s.swing = (0.035 + s.power * 0.83) * (1 - t * t)
+    if (t >= 1) {
+      strike(b, s.aim, s.power)
+      s.origin = { ...b }
+      s.phase = 'roll'
+      s.phaseTime = 0
+      audio.effect('strike', s.power)
+      updateStats()
+    }
+  } else if (s.phase === 'roll') {
+    s.rollingTime += delta
+    s.swing =
+      -Math.sin(Math.min(1, s.phaseTime / 0.72) * Math.PI) * 0.53 * s.power
+    if (s.winner !== null) {
+      if (s.time - s.winTime > 1.23) finish(s.winner)
+      return
+    }
+    carry += delta
+    while (carry >= dt) {
+      carry -= dt
+      if (!step(arena, balls, hitEvent)) {
+        if (!s.stopped) s.stopped = s.time
+        if (
+          s.time - s.stopped > 0.53 &&
+          s.time > s.until &&
+          s.winner === null
+        ) {
+          s.stopped = 0
+          nextTurn()
+        }
+        break
+      }
+    }
+    carry %= dt
+  }
+}
+function frame(now) {
+  if (!state || state.phase === 'end') return
+  request = requestAnimationFrame(frame)
+  if (screen || document.hidden) return
+  const elapsed = clamp((now - last) / 1000, 0, 0.068)
+  last = now
+  if (state.introTime < 2.12) {
+    state.introTime += elapsed
+    $('playerName').style.opacity = clamp((1.68 - state.introTime) * 3, 0, 1)
+    if (state.introTime >= 2.12) skipIntro()
+  }
+  animate(elapsed)
+  const b = active(),
+    g = goal(),
+    s = state
+  s.locked = !!g && linedUp(b, g, s.aim)
+  const p = view.draw(s, elapsed)
+  const label = $('target'),
+    roll = s.phase === 'roll',
+    charging = s.phase === 'charge'
+  label.hidden = !g || roll || (s.phaseTime < s.wait && s.phase === 'aim')
+  if (g && !roll) {
+    const d = distance(b, g)
+    label.style.left =
+      clamp(((p.x + 1) * innerWidth) / 2, 78, innerWidth - 78) + 'px'
+    label.style.top =
+      clamp(
+        ((1 - p.y) * innerHeight) / 2,
+        innerHeight < 520 ? 91 : 131,
+        innerHeight * 0.62,
+      ) + 'px'
+    label.classList.toggle('locked', s.locked)
+    label.textContent =
+      (g.peg ? 'Peg' : 'Hoop ' + (b.next + 1)) + ' · ' + d.toFixed(1) + ' m'
+    const plan = s.plan
+    const a = distance(b, plan)
+    const { lo, hi } = s
+    $('sweet').style.left = lo * 100 + '%'
+    $('sweet').style.width = (hi - lo) * 100 + '%'
+    $('fill').style.width = $('mark').style.left = s.power * 100 + '%'
+    $('tip').textContent = cpu()
+      ? 'CPU lining up…'
+      : charging
+        ? Math.round(100 * s.power) +
+          '%  ·  ' +
+          (s.power * s.power * MAX).toFixed(1) +
+          ' m'
+        : plan !== g
+          ? 'Side angle · Set up a better shot'
+          : a > MAX
+            ? 'Long shot · Move closer first'
+            : s.locked
+              ? 'On line! Release in the green zone'
+              : 'Drag left or right to aim'
+  }
+  $('toast').textContent = s.until > s.time ? s.toast : ''
+  $('console').hidden = roll
+  swingButton.querySelector('span').textContent = cpu()
+    ? 'CPU turn'
+    : charging
+      ? 'Release'
+      : 'Hold to swing'
+  swingButton.classList.toggle('pressed', charging)
+  for (const el of $('controls').children) el.disabled = cpu() || roll
+}
+function arrow(dir) {
+  if (!ready()) return
+  hold = { dir, start: state.time }
+  state.aim += dir * 0.009
+}
+$('world').addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary || !ready()) return
+  drag = { x: e.clientX, aim: state.aim }
+  e.target.setPointerCapture(e.pointerId)
+})
+$('world').addEventListener('pointermove', (e) => {
+  if (!drag || !ready() || !e.isPrimary) return
+  state.aim =
+    drag.aim + ((e.clientX - drag.x) * 1.13) / Math.min(670, innerWidth)
+})
+$('controls').addEventListener('pointerdown', (e) => {
+  if (!ready() || !e.isPrimary) return
+  const el = e.target.closest('button')
+  if (!el) return
+  el.setPointerCapture(e.pointerId)
+  if (el === swingButton) charge()
+  else if (el.id === 'left' || el.id === 'right')
+    arrow(el.id === 'left' ? -1 : 1)
+})
+window.addEventListener('pointerup', (e) => {
+  if (e.isPrimary) {
+    hold = drag = null
+    if (e.target.closest?.('button') === swingButton) release()
+  }
+})
+window.addEventListener('pointercancel', cancelInput)
+window.addEventListener('keydown', (e) => {
+  if (screen || !state) return
+  if (state.introTime < 2.12) skipIntro()
+  if (['Space', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(e.code))
+    e.preventDefault()
+  if (e.repeat) return
+  if (e.code === 'Space') charge()
+  if (e.code === 'ArrowLeft' || e.code === 'ArrowRight')
+    arrow(e.code === 'ArrowLeft' ? -1 : 1)
+  if (e.code === 'Escape') pause()
+  if (e.code === 'KeyM') showMap()
+})
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space') release()
+  if (e.code.startsWith('Arrow')) hold = null
+})
+window.addEventListener('blur', () => {
+  if (!screen && state) pause()
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state && !screen) pause()
+})
+window.addEventListener('resize', () => view?.resize())
