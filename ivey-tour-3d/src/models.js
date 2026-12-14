@@ -119,8 +119,8 @@ const cream = '#fff5db',
   gold = '#ffbd38',
   green = '#084838'
 
-const wood = grain('#ad5924', 0.134, true)
 function mallet(parent, champion) {
+  const wood = grain('#ad5924', 0.134, true)
   const g = group(parent)
   rod(g, wood, V(0, -0.9, 0), V(0, 0.088, 0), 0.021, 0.018, 10)
   rod(g, dark, V(0, -0.18, 0), V(0, 0.09, 0), 0.023, 0.023)
@@ -164,7 +164,7 @@ function mallet(parent, champion) {
   }
   return g
 }
-export function makeThomas(parent, champion, tex) {
+export function makeThomas(parent, champion, tex, portrait = false) {
   const pivot = group(parent)
   const body = group(pivot, -0.527, 0, 0.29)
   body.rotation.y = 1.026
@@ -326,14 +326,36 @@ export function makeThomas(parent, champion, tex) {
         .applyQuaternion(hands.quaternion)
         .add(hands.position)
       const joint = elbow.position.copy(shoulder).lerp(grip, 0.51)
-      joint.x -= 0.086
+      joint.x += portrait ? i * 0.091 : -0.086
       joint.y -= 0.095
-      joint.z -= i * 0.054
+      joint.z -= portrait ? 0.105 : i * 0.054
       fit(upper, joint, shoulder)
 
       fit(lower, grip, joint)
     }
   })
+  if (portrait) {
+    // Rest the mallet across the shoulder, with the grip in both hands.
+    body.position.set(0, 0, 0)
+    body.rotation.y = 0
+    hammer.rotation.y = -0.53
+    hammer.scale.z = 0.89
+    return (t) => {
+      const breath = Math.sin(t * 1.62)
+      const turn = Math.sin(t * 0.78)
+      const glance = Math.sin(t * 1.34 + 1.2)
+      waist.rotation.set(-0.012 * breath, -0.29 + 0.035 * turn, 0.014 * turn)
+      waist.position.y = 0.947 + breath * 0.005
+      face.rotation.set(
+        -0.035 + 0.035 * glance,
+        0.418 + 0.079 * turn,
+        0.021 * glance,
+      )
+      hands.position.set(-0.11 + turn * 0.009, 0.955 + breath * 0.005, 0.48)
+      hands.rotation.set(2.42, 0, -0.267 + turn * 0.017)
+      arms.forEach((update) => update())
+    }
+  }
   return (ball, angle, swing, visible, t, intro = 0) => {
     pivot.visible = visible
     if (!visible) return

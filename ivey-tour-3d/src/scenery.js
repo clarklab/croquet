@@ -82,12 +82,12 @@ function horizon(scene, index, front, garden) {
   return mat.uniforms.blur
 }
 
-function ground(scene, index, turf) {
+function ground(scene, index, turf, mobile) {
   turf.wrapS = turf.wrapT = T.RepeatWrapping
-  turf.anisotropy = 8
+  turf.anisotropy = mobile ? 2 : 8
   turf.repeat.set(88, 88)
   const grass = new T.MeshLambertMaterial({ map: turf, vertexColors: true })
-  const g = new T.PlaneGeometry(118, 118, 200, 200)
+  const g = new T.PlaneGeometry(118, 118, 96, 96)
   const rgb = []
   for (let i = 0; i < g.attributes.position.count; i++) {
     const x = g.attributes.position.getX(i),
@@ -167,12 +167,12 @@ export function softShadow(parent, width, depth, opacity = 0.5) {
 
 // Sunlit grass tips near the camera. The patch travels in whole tile steps,
 // and each strand vanishes into the turf before it wraps to the next tile.
-function blades(scene, index) {
+function blades(scene, index, mobile) {
   const g = new T.BufferGeometry(),
     r = rng(600),
     pos = [],
     tints = []
-  for (let i = 0; i < 17000; i++) {
+  for (let i = 0; i < (mobile ? 7000 : 17000); i++) {
     const x = 14 * r() - 7,
       z = 14 * r() - 7,
       h = 0.007 + r() * 0.016
@@ -374,13 +374,13 @@ function court(scene, goals) {
     )
   })
 }
-export function buildScene(scene, field, art) {
+export function buildScene(scene, field, art, mobile) {
   const i = field.index,
     p = daylight[i]
   const sun = new T.DirectionalLight(p.sun, p.power)
   sun.position.set(...p.dir)
   sun.castShadow = true
-  sun.shadow.mapSize.set(1536, 1536)
+  sun.shadow.mapSize.setScalar(mobile ? 1024 : 1536)
   Object.assign(sun.shadow.camera, {
     left: -16.5,
     right: 16.5,
@@ -400,7 +400,7 @@ export function buildScene(scene, field, art) {
     bounce,
   )
   const blur = horizon(scene, i, art.panorama, art.gardens)
-  ground(scene, i, art.turf)
-  blades(scene, i)
+  ground(scene, i, art.turf, mobile)
+  blades(scene, i, mobile)
   return { tops: court(scene, field.goals), wind: flags(scene), blur }
 }

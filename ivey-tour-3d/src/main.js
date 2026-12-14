@@ -1,4 +1,5 @@
 import './style.css'
+import { showTitle, showRound } from './display.js'
 import { $, icon, small, btn, map, pad } from './ui.js'
 import * as audio from './sound.js'
 import {
@@ -27,7 +28,6 @@ const best = audio.read('records-v1', {}),
 let course = 0,
   mode = 0,
   view,
-  render,
   state,
   arena,
   balls,
@@ -72,6 +72,7 @@ function soundIcon() {
     : 'Enable sound'
 }
 soundIcon()
+showTitle(cups() === 3)
 function modal(id, title, html, closable = true) {
   screen = id
   hold = drag = null
@@ -225,6 +226,7 @@ function pause() {
         audio.enabled ? 'sound' : 'mute',
       ) +
       btn('How to play', 'help', 'help') +
+      (view.lite ? '' : btn('Use light graphics', 'lite')) +
       btn('Restart round', 'restart') +
       btn('Main menu', 'confirm'),
   )
@@ -247,6 +249,7 @@ function menu() {
   game.hidden = true
   home.hidden = false
   audio.ambience(false)
+  showTitle(cups() === 3)
 }
 function finish(winner) {
   state.phase = 'end'
@@ -315,10 +318,8 @@ async function start() {
     requestAnimationFrame(() => requestAnimationFrame(resolve)),
   )
   try {
-    const { renderer, matchView } = await import('./view.js')
     view?.dispose()
     view = null
-    render ??= renderer($('world'))
     arena = field(course)
     balls = [newBall(arena.start)]
     if (mode)
@@ -333,10 +334,13 @@ async function start() {
       !introduced.has(course) &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches
     state = { time: 0, turn: 0, usedBonus: false, introTime: intro ? 0 : 3 }
-    view = await matchView(render, arena, balls, cups() === 3)
+    view = await showRound(arena, balls, cups() === 3)
     introduced.add(course)
-    $('hud').hidden = intro
-    $('intro').hidden = !intro
+    if (view.lite || !intro) skipIntro()
+    else {
+      $('hud').hidden = true
+      $('intro').hidden = false
+    }
     $('venue').textContent = arena.name + ' · Par ' + arena.par
     home.hidden = true
     game.hidden = false
@@ -350,10 +354,11 @@ async function start() {
     state = null
     home.hidden = false
     game.hidden = true
+    showTitle(cups() === 3)
     modal(
       'error',
       'Couldn’t start',
-      '<p>Check your connection and enable WebGL 2 in your browser, then try again.</p>' +
+      '<p>Check your connection and try again.</p>' +
         btn('Retry', 'start', null, true),
     )
   } finally {
@@ -411,6 +416,10 @@ document.addEventListener('click', (e) => {
       break
     case 'pause':
       pause()
+      break
+    case 'lite':
+      view.fallback()
+      close()
       break
     case 'home':
       menu()
@@ -635,6 +644,7 @@ function frame(now) {
   if (screen || document.hidden) return
   const elapsed = clamp((now - last) / 1000, 0, 0.068)
   last = now
+  if (view.lite && state.introTime < 2.12) skipIntro()
   if (state.introTime < 2.12) {
     state.introTime += elapsed
     $('playerName').style.opacity = clamp((1.68 - state.introTime) * 3, 0, 1)
@@ -699,12 +709,12 @@ function arrow(dir) {
   hold = { dir, start: state.time }
   state.aim += dir * 0.009
 }
-$('world').addEventListener('pointerdown', (e) => {
+$('surface').addEventListener('pointerdown', (e) => {
   if (!e.isPrimary || !ready()) return
   drag = { x: e.clientX, aim: state.aim }
   e.target.setPointerCapture(e.pointerId)
 })
-$('world').addEventListener('pointermove', (e) => {
+$('surface').addEventListener('pointermove', (e) => {
   if (!drag || !ready() || !e.isPrimary) return
   state.aim =
     drag.aim + ((e.clientX - drag.x) * 1.13) / Math.min(670, innerWidth)
@@ -747,4 +757,3 @@ window.addEventListener('blur', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && state && !screen) pause()
 })
-window.addEventListener('resize', () => view?.resize())

@@ -31,13 +31,22 @@
     <link rel="apple-touch-icon" href="/touch.png" />
     <link rel="manifest" href="/league.webmanifest" />
     <link rel="preload" as="image" href="/title.webp" />
-    <link rel="preload" as="image" href="/thomas.webp" />
+    <link rel="preload" as="image" href="/portrait.webp" />
   </head>
   <body>
     <main id="app">
-      <section id="home">
+      <div id="club">
         <div id="leaves" aria-hidden="true"></div>
-        <img class="hero" src="/thomas.webp" alt="" draggable="false" />
+        <img
+          id="portrait"
+          class="hero"
+          src="/portrait.webp"
+          alt=""
+          draggable="false"
+        />
+      </div>
+      <canvas id="world" class="hero" aria-hidden="true"></canvas>
+      <section id="home">
         <div class="homeUI">
           <h1>
             <img
@@ -51,10 +60,11 @@
         <div id="utility"></div>
       </section>
       <section id="game" hidden>
-        <canvas
-          id="world"
+        <canvas id="lite" hidden></canvas>
+        <div
+          id="surface"
           aria-label="Croquet lawn. Drag left or right to aim. Hold and release Swing to shoot."
-        ></canvas>
+        ></div>
         <button id="intro" hidden aria-label="Skip player introduction">
           <span id="playerName">Thomas Ivey<small id="venue"></small></span>
         </button>

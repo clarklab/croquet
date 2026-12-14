@@ -1,6 +1,5 @@
 import sharp from 'sharp'
 for (const name of [
-  'thomas',
   'club',
   'title',
   'manor',
@@ -9,9 +8,7 @@ for (const name of [
   'gardens',
   'turf',
 ]) {
-  await sharp(
-    'art/' + name + (['thomas', 'club'].includes(name) ? 'HD' : '') + '.png',
-  )
+  await sharp('art/' + name + (name === 'club' ? 'HD' : '') + '.png')
     .webp({ quality: name === 'turf' ? 82 : 91 })
     .toFile('public/' + name + '.webp')
 }

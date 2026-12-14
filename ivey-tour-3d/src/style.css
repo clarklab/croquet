@@ -34,7 +34,10 @@ body {
 #app,
 #home,
 #game,
-#world,
+#club,
+#surface,
+#lite,
+#world:not(.hero),
 #hud {
   position: absolute;
   inset: 0;
@@ -43,7 +46,7 @@ body {
   overflow: hidden;
   isolation: isolate;
 }
-#home {
+#club {
   background:
     linear-gradient(0deg, #03143166, transparent 24%),
     url(/club.webp) left center/100% 100% no-repeat;
@@ -67,7 +70,9 @@ body {
   max-height: 112%;
   right: max(-3vw, calc(23vw - 44vh));
   top: 4%;
-  filter: drop-shadow(5px 6px 11px #0d203437);
+  width: auto;
+  aspect-ratio: 4 / 5;
+  pointer-events: none;
 }
 .homeUI {
   width: min(54vw, 97vh);
@@ -394,12 +399,12 @@ h2,
 .center {
   text-align: center;
 }
-#world {
+#surface {
   touch-action: none;
   cursor: grab;
   image-rendering: auto;
 }
-#world:active {
+#surface:active {
   cursor: grabbing;
 }
 #hud {
@@ -548,7 +553,7 @@ h2,
   white-space: nowrap;
 }
 @media (max-aspect-ratio: 13/10) {
-  #home {
+  #club {
     background-size: auto 100%;
     background-position: 20% center;
   }
@@ -567,10 +572,10 @@ h2,
   }
 }
 @media (max-aspect-ratio: 9/10) {
-  #home {
+  #club {
     background-image:
       linear-gradient(0deg, #02133299, transparent 38%), url(/club.webp);
-    background-position: 30% center;
+    background-position: 39% center;
   }
   .homeUI {
     inset: 0;
@@ -586,10 +591,12 @@ h2,
     transform: translateX(-50%) rotate(-2deg);
   }
   .hero {
-    height: min(86vh, 164vw);
+    --portrait-top: min(30dvh, calc(5dvh + 48vw));
+    --portrait-size: max(calc(102dvh - var(--portrait-top)), min(86dvh, 156vw));
+    height: var(--portrait-size);
     max-height: none;
-    top: min(33vh, calc(5vh + 48vw));
-    right: calc(32% - min(27.5vh, 52.5vw));
+    top: var(--portrait-top);
+    right: calc(32% - var(--portrait-size) * 0.32);
     bottom: auto;
   }
   nav {

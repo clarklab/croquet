@@ -25,7 +25,7 @@ These are short arcade rules with wider hoops and bankable boundaries. The 180 H
 
 ## Run locally
 
-Use Node.js 22.12 or later and a WebGL 2 browser.
+Use Node.js 22.12 or later and a modern browser. WebGL 2 enables the full 3D presentation. If it is unavailable, loses its context or draws a blank frame, the game switches to a perspective Canvas 2D view that keeps the current round. To switch manually, open **Pause → Use light graphics**. This lasts for the round. Reload the page to retry WebGL after a graphics failure.
 
 ```sh
 npm ci
@@ -51,9 +51,11 @@ SITE_URL=https://your-site.netlify.app npm run build
 
 ## Assets and tests
 
+The title screen uses the playable Tom model with a separate resting pose. Reduced motion keeps the pose still. Run `node art/players.js` after changing the rig to render the loading portrait, fallback animation and swing frames. This requires Playwright Chromium.
+
 Three.js renders Tom, the equipment, turf and flags in real time. The distant scenery uses panoramic image textures blended around each lawn. The face uses front and profile textures fitted to a subdivided mesh. The camera shifts focus as the player bends into the opening shot. The renderer adapts its resolution to sustained slow frames. See `art/prompts.md` for the built-in imagegen prompts. The new masters include the HD portraits and polo, trousers, turf and the four landscape textures in `art/`. The PNG masters are outside the published folder. Run `npm run art` to rebuild the WebP textures and cover assets, icons and social card.
 
-`npm test` runs the simulation tests. To exercise the UI with a local server running, install Playwright browsers with `npx playwright install chromium webkit`. Use `npm run smoke` for Chromium and `node tests/webkit.js` for WebKit. The tests target port 5173 by default. Set URL_TEST to test another local preview. The screenshot scripts write to `screens/`.
+`npm test` runs the simulation tests. To exercise the UI with a local server running, install Playwright browsers with `npx playwright install chromium webkit`. Use `npm run smoke` for Chromium and `node tests/webkit.js` for WebKit. Run `node tests/pixel.js` to check scene pixels, idle motion and continued play through simulated graphics failures in Chromium with Pixel emulation. The tests target port 5173 by default. Set URL_TEST to test another local preview. The screenshot scripts write to `screens/`.
 
 Font and Three.js licenses are included in `public/licenses`.
 

@@ -33,44 +33,114 @@ function ballMesh(scene, i) {
   m.rotation.z = 0.64
   return m
 }
+const mobile =
+  matchMedia('(pointer: coarse)').matches ||
+  /Android/i.test(navigator.userAgent)
+
 export function renderer(canvas) {
   const render = new T.WebGLRenderer({
     canvas,
-    antialias: true,
-    alpha: false,
-    powerPreference: 'high-performance',
+    antialias: !mobile,
+    alpha: true,
+    powerPreference: 'default',
   })
-  render.shadowMap.enabled = true
   render.shadowMap.type = T.PCFShadowMap
   return render
 }
-export async function matchView(render, field, balls, champion) {
-  const pictures = await Promise.all(
-    [
-      'face',
-      'polo',
-      'turf',
-      'gardens',
-      ['manor', 'amber', 'bay'][field.index],
-      'trousers',
-    ].map(async (key) => {
-      const tex = await new T.TextureLoader().loadAsync(
-        import.meta.env.BASE_URL + key + '.webp',
-      )
-      tex.colorSpace = T.SRGBColorSpace
-      tex.magFilter = T.LinearFilter
-      return tex
-    }),
+
+async function picture(key, limit) {
+  const tex = await new T.TextureLoader().loadAsync(
+    import.meta.env.BASE_URL + key + '.webp',
   )
+  const image = tex.image
+  if (mobile && image.width > limit) {
+    const canvas = document.createElement('canvas')
+    canvas.width = limit
+    canvas.height = Math.round((image.height * limit) / image.width)
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
+    tex.image = canvas
+  }
+  tex.colorSpace = T.SRGBColorSpace
+  return tex
+}
+
+function outfit() {
+  return Promise.all([
+    picture('face', 1536),
+    picture('polo', 768),
+    picture('trousers', 512),
+  ])
+}
+
+function disposeScene(render, scene) {
+  const resources = new Set()
+  scene.traverse((m) => {
+    if (m.isLight) m.shadow?.dispose()
+    if (m.geometry) resources.add(m.geometry)
+    if (m.material) {
+      resources.add(m.material)
+      if (m.material.map) resources.add(m.material.map)
+    }
+    if (m.isInstancedMesh) m.dispose()
+  })
+  for (const item of resources) item.dispose()
+  scene.userData.reflections?.dispose()
+  render.renderLists.dispose()
+}
+
+export async function titleView(render, champion) {
+  const [face, polo, trousers] = await outfit()
+  const scene = new T.Scene()
+  const camera = new T.PerspectiveCamera(34, 0.8, 0.1, 6)
+  camera.position.set(-0.245, 1.47, 1.72)
+  camera.lookAt(-0.103, 1.365, 0)
+  const key = new T.DirectionalLight(0xffe2bb, 2.15)
+  key.position.set(-4, 5, 5)
+  const rim = new T.DirectionalLight(0xffedbb, 3.6)
+  rim.position.set(4, 4, -4)
+  scene.add(new T.HemisphereLight(0xd5eaff, 0xffd9c1, 1.85), key, rim)
+  const pose = makeThomas(scene, champion, { face, polo, trousers }, true)
+  return {
+    draw(t) {
+      render.shadowMap.enabled = false
+      pose(t)
+      render.render(scene, camera)
+    },
+    resize() {
+      const h = Math.min(
+        mobile ? 1200 : 1600,
+        Math.round(render.domElement.clientHeight * devicePixelRatio),
+      )
+      render.setSize(Math.round(h * 0.8), h, false)
+    },
+    dispose() {
+      disposeScene(render, scene)
+    },
+  }
+}
+
+export async function matchView(render, field, balls, champion) {
+  const [[face, polo, trousers], turf, gardens, panorama] = await Promise.all([
+    outfit(),
+    picture('turf', 768),
+    picture('gardens', 1024),
+    picture(['manor', 'amber', 'bay'][field.index], 1920),
+  ])
+  render.shadowMap.enabled = true
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(53, 1, 0.035, 120)
-  const { wind, tops, blur } = buildScene(scene, field, {
-    turf: pictures[2],
-    gardens: pictures[3],
-    panorama: pictures[4],
-  })
+  const { wind, tops, blur } = buildScene(
+    scene,
+    field,
+    {
+      turf,
+      gardens,
+      panorama,
+    },
+    mobile,
+  )
   // Reuse the panorama as a low-cost reflection probe for glass and varnish.
-  const cube = pictures[4].image,
+  const cube = panorama.image,
     faces = []
   for (let i = 0; i < 6; i++) {
     const canvas = document.createElement('canvas')
@@ -81,10 +151,10 @@ export async function matchView(render, field, balls, champion) {
     if (i !== 2 && i !== 3)
       ctx.drawImage(
         cube,
-        [1390, 0, 0, 0, 790, 580][i],
+        ([1390, 0, 0, 0, 790, 580][i] * cube.width) / 2172,
         0,
-        740,
-        560,
+        (740 * cube.width) / 2172,
+        (560 * cube.height) / 724,
         0,
         0,
         256,
@@ -97,9 +167,9 @@ export async function matchView(render, field, balls, champion) {
   probe.needsUpdate = true
   scene.userData.reflections = probe
   const thomas = makeThomas(scene, champion, {
-    face: pictures[0],
-    polo: pictures[1],
-    trousers: pictures[5],
+    face,
+    polo,
+    trousers,
   })
   const models = balls.map((_, i) => ballMesh(scene, i))
   const dots = new T.InstancedMesh(
@@ -164,10 +234,11 @@ export async function matchView(render, field, balls, champion) {
     previous = 0
   function resize() {
     const { clientWidth: w, clientHeight: h } = render.domElement
+    if (!w || !h) return
     aspect = w / h
     const height = Math.min(
-      Math.round(1570 * resolution),
-      Math.round(resolution * Math.sqrt(1790000 / aspect)),
+      Math.round((mobile ? 1280 : 1570) * resolution),
+      Math.round(resolution * Math.sqrt((mobile ? 850000 : 1790000) / aspect)),
       Math.round(h * resolution * Math.max(1.1, devicePixelRatio)),
     )
     render.setSize(Math.round(height * aspect), height, false)
@@ -185,7 +256,7 @@ export async function matchView(render, field, balls, champion) {
       slow = 0
       resize()
     }
-    if (!aspect || aspect !== innerWidth / innerHeight) resize()
+    if (!aspect) resize()
     const b = balls[turn],
       goal = field.goals[b.next] || field.goals.at(-1)
     const rolling = phase === 'roll',
@@ -326,22 +397,9 @@ export async function matchView(render, field, balls, champion) {
     return goalPos
   }
   function dispose() {
-    const textures = new Set(),
-      materials = new Set(),
-      geos = new Set()
-    scene.traverse((m) => {
-      if (m.isLight) m.shadow?.dispose()
-      if (m.geometry) geos.add(m.geometry)
-      if (m.material) {
-        materials.add(m.material)
-        if (m.material.map) textures.add(m.material.map)
-      }
-      if (m.isInstancedMesh) m.dispose()
-    })
-    for (let item of [...geos, ...materials, ...textures]) item.dispose()
-    probe.dispose()
-    pictures.forEach((t) => t.dispose())
-    render.renderLists.dispose()
+    disposeScene(render, scene)
+    gardens.dispose()
+    panorama.dispose()
   }
   return { draw, burst, resize, dispose }
 }
