@@ -2,8 +2,9 @@
   "name": "Thomas Ivey's Pro Croquet League",
   "short_name":"Pro Croquet",
   "display":"fullscreen",
-  "start_url":"/",
+  "start_url":"./",
+  "scope":"./",
   "background_color":"#071634",
   "theme_color":"#071634",
-  "icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png"}]
+  "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"}]
 }

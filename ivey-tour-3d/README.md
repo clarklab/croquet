@@ -36,7 +36,9 @@ The game needs an HTTP server. For a local production preview run `npm run build
 
 ## Netlify
 
-To build from this folder, set the Netlify base directory to `ivey-tour-3d` if using its parent as the repository root. If using this project by itself, leave the base directory blank. Build with `npm run build` and publish `dist`. The included netlify.toml sets these values and Node 22.
+For the shared site, keep the Netlify base at the repository root. The root netlify.toml builds both games into `public`, preserving the original at `/` and placing this version at `/3d/`.
+
+For a separate 3D-only site, use `ivey-tour-3d` as the base directory, build with `npm run build` and publish `dist` relative to that base.
 
 The build uses Netlify's URL variable for absolute Open Graph and Twitter image links. Set SITE_URL to the public origin to override it. The included 1200 × 630 card is at /social.jpg.
 

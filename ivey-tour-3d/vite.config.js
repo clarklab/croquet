@@ -1,22 +1,26 @@
 import { defineConfig } from 'vite'
 const domain =
   process.env.SITE_URL || process.env.URL || process.env.DEPLOY_PRIME_URL
+let basePath = '/'
 export default defineConfig({
   plugins: [
     {
       name: 'share-card',
+      configResolved(config) {
+        basePath = config.base
+      },
       transformIndexHtml(html) {
         if (!domain) return html
-        const origin = new URL(domain).origin
-        return html
-          .replaceAll(
-            'content="/social.jpg"',
-            'content="' + origin + '/social.jpg"',
-          )
-          .replace(
-            '</head>',
-            '<meta property="og:url" content="' + origin + '/">\n</head>',
-          )
+        const site = new URL(basePath, domain).href
+        // Vite has already applied the base path to the image tags.
+        const page = html.replaceAll(
+          'content="' + basePath + 'social.jpg"',
+          'content="' + site + 'social.jpg"',
+        )
+        return page.replace(
+          '</head>',
+          '<meta property="og:url" content="' + site + '">\n</head>',
+        )
       },
     },
   ],

@@ -1,8 +1,15 @@
-# Thomas Ivey's Pro Croquet League — static site, no bundler needed.
+# Keep the original game at / and build the standalone 3D game under /3d/.
 [build]
   publish = "public"
-  # Rewrites og:image / og:url to absolute URLs for link-preview scrapers (uses Netlify's $URL).
-  command = "node tools/netlify-build.cjs"
+  command = "node tools/netlify-build.cjs && cd ivey-tour-3d && npm ci --include=dev && npm run build -- --base=/3d/ --outDir=../public/3d"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[headers]]
+  for = "/3d/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
 
 [[headers]]
   for = "/*"

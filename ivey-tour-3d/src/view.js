@@ -54,7 +54,9 @@ export async function matchView(render, field, balls, champion) {
       ['manor', 'amber', 'bay'][field.index],
       'trousers',
     ].map(async (key) => {
-      const tex = await new T.TextureLoader().loadAsync('/' + key + '.webp')
+      const tex = await new T.TextureLoader().loadAsync(
+        import.meta.env.BASE_URL + key + '.webp',
+      )
       tex.colorSpace = T.SRGBColorSpace
       tex.magFilter = T.LinearFilter
       return tex
