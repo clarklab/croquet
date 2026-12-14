@@ -3,15 +3,10 @@ import { group, rod, mesh, V } from './models.js'
 
 // Both projections use pixel coordinates from the master art. Shared vertices
 // let the painted features wrap from the face to the temples without a gap.
-function painted(parent, tex, w, h, light) {
+function painted(parent, tex, w, h, light, detail = 1) {
   const positions = [],
-    uv = []
-  function triangle(a, b, c, reverse) {
-    for (const [v, u, t] of reverse ? [a, c, b] : [a, b, c]) {
-      positions.push(...v)
-      uv.push(u / w, 1 - t / h)
-    }
-  }
+    uv = [],
+    indices = []
   // Interpolate geometry and atlas coordinates together so the silhouette
   // rounds out while the eyes, seams and shirt emblem stay registered.
   function refine(line) {
@@ -29,23 +24,31 @@ function painted(parent, tex, w, h, light) {
   }
   const transpose = (arr) => arr[0].map((_, i) => arr.map((row) => row[i]))
   function grid(rows, reverse = false) {
-    for (let n = 0; n < 2; n++)
+    // Subdivide the face twice and the larger garment panels once. A grid
+    // shares its vertices, while UV seams retain independent samples.
+    for (let n = 0; n < detail; n++)
       rows = transpose(transpose(rows.map(refine)).map(refine))
-    for (let j = 1; j < rows.length; j++) {
-      for (let i = 1; i < rows[j].length; i++) {
-        const a = rows[j - 1][i - 1],
-          b = rows[j - 1][i],
-          c = rows[j][i],
-          d = rows[j][i - 1]
-        triangle(a, d, b, reverse)
-        triangle(d, c, b, reverse)
-      }
-    }
+    const first = positions.length / 3
+    const stride = rows[0].length
+    rows.forEach((row, j) =>
+      row.forEach(([v, u, t], i) => {
+        positions.push(...v)
+        uv.push(u / w, 1 - t / h)
+        if (!i || !j) return
+        const c = first + j * stride + i,
+          b = c - stride,
+          d = c - 1,
+          a = b - 1
+        if (reverse) indices.push(a, b, d, d, b, c)
+        else indices.push(a, d, b, d, c, b)
+      }),
+    )
   }
   function bake() {
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
     geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+    geo.setIndex(indices)
     geo.computeVertexNormals()
 
     // Stitch normals across split UVs on the temples, chin and shirt.
@@ -97,7 +100,7 @@ export function head(parent, tex, probe) {
     (408 - y) * scale,
     (1360 - side) * scale,
   ]
-  const sheet = painted(g, tex, 1774, 887, 0.69)
+  const sheet = painted(g, tex, 1774, 887, 0.69, 2)
   // Height, face half-width, rear contour, then profile depths from
   // midline out along the bridge, eye sockets, cheekbones and temples.
   const rows = [
@@ -293,8 +296,8 @@ export function shirt(parent, tex) {
   const sheet = painted(parent, tex, 1312, 1199, 0.51)
   // Front panel drapes over the shoulders, chest, waist and the belt.
   const bands = [
-    [1.5, 0.107, 0.093, 0.092, 60, 140],
-    [1.461, 0.165, 0.114, 0.088, 138, 213],
+    [1.499, 0.085, 0.086, 0.117, 85, 140],
+    [1.461, 0.165, 0.114, 0.088, 155, 213],
     [1.422, 0.239, 0.134, 0.081, 235, 343],
     [1.38, 0.268, 0.157, 0.077, 314, 414],
     [1.3, 0.241, 0.168, 0.064, 476, 378],
@@ -303,7 +306,7 @@ export function shirt(parent, tex) {
     [1.052, 0.211, 0.156, 0.009, 984, 365],
     [1.018, 0.206, 0.147, 0.002, 1072, 365],
     [1.0, 0.188, 0.134, -0.006, 1121, 338],
-    [0.949, 0.187, 0.133, -0.012, 1180, 338],
+    [0.943, 0.188, 0.133, -0.012, 1180, 338],
   ]
   for (const s of [-1, 1]) {
     const front = [],
@@ -335,21 +338,27 @@ export function shirt(parent, tex) {
 export function sleeve(parent, tex) {
   const sheet = painted(parent, tex, 1312, 1199, 0.4)
   const rings = [
-    [0.567, 0.039, 257],
-    [0.499, 0.084, 299],
-    [0.32, 0.102, 354],
-    [0.04, 0.098, 455],
-    [-0.26, 0.093, 568],
-    [-0.375, 0.089, 658],
-    [-0.39, 0.087, 673],
-    [-0.485, 0.081, 746],
+    [0.568, 0.021, 352],
+    [0.499, 0.064, 373],
+    [0.32, 0.089, 415],
+    [0.04, 0.089, 490],
+    [-0.17, 0.084, 568],
+    [-0.245, 0.077, 658],
+    [-0.26, 0.076, 673],
+    [-0.34, 0.075, 746],
+    [-0.347, 0.072, 751],
+    [-0.341, 0.053, 666],
   ]
   sheet.grid(
     rings.map(([y, r, v]) =>
       Array.from({ length: 15 }, (_, i) => {
         const t = (i / 14) * Math.PI * 2,
           x = Math.sin(t)
-        return [[x * r, y, Math.cos(t) * r], 165 + x * 79, v + x * 11]
+        return [
+          [x * r, y, Math.cos(t) * r],
+          162 + x * (v < 420 ? 40 : 73),
+          v + x * 9,
+        ]
       }),
     ),
   )

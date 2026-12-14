@@ -806,3 +806,96 @@ h2,
   font: 400 0.39em 'Russo One';
   letter-spacing: 0.04em;
 }
+
+/* Broadcast readout stays clear of the ball during the tracking shot. */
+#telemetry {
+  position: absolute;
+  bottom: max(4dvh, var(--safe));
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(110deg, #061631fa, #0e2443eb);
+  box-shadow: 0 3px 12px #010b2152;
+  border-bottom: 3px solid var(--gold);
+  border-radius: 5px;
+  display: flex;
+  padding: 8px 0;
+  white-space: nowrap;
+  font: italic 800 clamp(19px, 2.8dvh, 30px) 'Barlow Condensed';
+}
+#telemetry span {
+  min-width: 5.4em;
+  text-align: center;
+}
+#speed {
+  border-left: 1px solid #ffffff42;
+  color: var(--gold);
+}
+#travel::before,
+#speed::before {
+  display: block;
+  font: 400 10px 'Russo One';
+  color: #c6d9ed;
+  letter-spacing: 0.11em;
+  margin-bottom: 2px;
+}
+#travel::before {
+  content: 'DISTANCE';
+}
+#speed::before {
+  content: 'SPEED';
+}
+
+#tip.charging {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+  border-left: 3px solid var(--gold);
+}
+#power {
+  border-width: 1px;
+  box-shadow: 0 2px 5px #03112666;
+}
+#power::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 66%;
+  background: repeating-linear-gradient(90deg, #fff9 0 1px, transparent 1px 5%);
+  pointer-events: none;
+}
+#sweet {
+  background: #45ef94aa;
+  border-inline: 2px solid #aeffc6;
+}
+#stats.panel,
+#game .icon,
+#target,
+#tip {
+  box-shadow: 0 2px 7px #03091750;
+}
+#stats.panel,
+#game .icon {
+  background: linear-gradient(140deg, #112b50f7, #03112bf2);
+  border: 1px solid #c2def299;
+}
+#stats.panel {
+  border-left: 3px solid var(--gold);
+  border-radius: 4px;
+}
+#target {
+  border-width: 1px;
+}
+#tip {
+  text-wrap: balance;
+}
+#toast {
+  top: max(100px, 15%);
+  font-size: clamp(21px, 3.4vh, 40px);
+  border-block-width: 1px;
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  #toast {
+    top: 14%;
+  }
+  #telemetry {
+    bottom: 10px;
+  }
+}

@@ -1,36 +1,53 @@
 import * as T from 'three'
 import { V, mesh, group, blob, makeThomas, texture } from './models.js'
 import { buildScene, softShadow } from './scenery.js'
-import { R, move, distance, wrap, clamp, MAX } from './physics.js'
+import { R, move, distance, MAX } from './physics.js'
+import { cameraRig, visibility } from './camera.js'
+import { crownColor, tilt, paintBall } from './markings.js'
 
-const colors = ['#eb101e', '#1958ec']
 function ballMesh(scene, i) {
-  const tex = texture(384, 256, (c, r) => {
-    c.scale(4, 4)
-    c.fillStyle = colors[i]
-    c.fillRect(0, 0, 96, 64)
-    for (let i = 0; i < 4800; i++) {
-      c.fillStyle = r() < 0.5 ? '#ffffff0a' : '#00000015'
-      c.fillRect(Math.floor(r() * 96), Math.floor(r() * 64), 1, 1)
+  const tex = texture(512, 256, (c, r) => paintBall(c, r, i))
+  // Moulded cross-hatching catches light as the ball turns.
+  const grip = texture(512, 256, (c) => {
+    c.fillStyle = '#bbb'
+    c.fillRect(0, 0, 512, 256)
+    c.strokeStyle = '#333'
+    c.lineWidth = 1.2
+    c.beginPath()
+    for (let x = -256; x < 768; x += 8) {
+      c.moveTo(x, 0)
+      c.lineTo(x + 256, 256)
+      c.moveTo(x, 0)
+      c.lineTo(x - 256, 256)
     }
-    c.fillStyle = '#ffeaa8'
-    c.fillRect(0, 29, 96, 2)
-    c.fillRect(0, 33, 96, 2)
+    c.stroke()
   })
+  grip.colorSpace = T.NoColorSpace
   const m = mesh(
     scene,
     new T.SphereGeometry(R, 48, 32),
     new T.MeshPhongMaterial({
       map: tex,
-      specular: 0xdddddd,
-      shininess: 70,
-      flatShading: false,
+      bumpMap: grip,
+      bumpScale: 0.06,
+      specular: 0xc4afa2,
+      shininess: 91,
       envMap: scene.userData.reflections,
-      reflectivity: 0.24,
+      reflectivity: 0.14,
       combine: T.AddOperation,
     }),
   )
-  m.rotation.z = 0.64
+  m.material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+      vec3 upDir=transformDirectionByInverseViewMatrix(normal,viewMatrix);
+      float occlusion=smoothstep(-1.,.02,upDir.y);
+      outgoingLight*=mix(vec3(.105,.135,.08),vec3(1.),occlusion);
+      #include <opaque_fragment>`,
+    )
+  }
+  m.userData.start = new T.Quaternion().setFromAxisAngle(V(0, 0, 1), tilt)
   return m
 }
 const mobile =
@@ -80,6 +97,7 @@ function disposeScene(render, scene) {
     if (m.material) {
       resources.add(m.material)
       if (m.material.map) resources.add(m.material.map)
+      if (m.material.bumpMap) resources.add(m.material.bumpMap)
     }
     if (m.isInstancedMesh) m.dispose()
   })
@@ -186,6 +204,7 @@ export async function matchView(render, field, balls, champion) {
   marker.rotation.x = -Math.PI / 2
   marker.castShadow = false
   const shades = balls.map(() => softShadow(scene, 0.37, 0.37, 0.94))
+  const contacts = balls.map(() => softShadow(scene, 0.19, 0.19, 0.99))
   const feet = group(scene)
   for (const side of [-1, 1]) {
     const spot = softShadow(feet, 0.32, 0.62, 0.86)
@@ -199,16 +218,16 @@ export async function matchView(render, field, balls, champion) {
     top.parent.children.forEach((m) => {
       m.material = m.material.clone()
       m.material.transparent = true
-      mats.push(m.material)
+      mats.push({
+        mat: m.material,
+        alpha: m.material.opacity,
+        depth: m.material.depthWrite,
+      })
     })
     return mats
   })
-  let aspect,
-    camYaw,
-    camPos,
-    camPitch,
-    goalPos,
-    first = true
+  const rig = cameraRig()
+  let aspect, goalPos
   const fragments = group(scene)
   for (let i = 0; i < 68; i++) {
     const m = blob(
@@ -243,7 +262,6 @@ export async function matchView(render, field, balls, champion) {
     )
     render.setSize(Math.round(height * aspect), height, false)
     camera.aspect = aspect
-    camera.fov = aspect < 0.72 ? 60 : 53
     camera.updateProjectionMatrix()
   }
   function draw(state, elapsed) {
@@ -259,41 +277,16 @@ export async function matchView(render, field, balls, champion) {
     if (!aspect) resize()
     const b = balls[turn],
       goal = field.goals[b.next] || field.goals.at(-1)
-    const rolling = phase === 'roll',
-      ease = 1 - Math.exp(-elapsed * 7)
-    const yaw = first ? aim : camYaw + wrap(aim - camYaw) * ease
-    camYaw = yaw
-    const follow = rolling ? clamp(rollingTime * 1.6, 0, 1) : 0
+    const rolling = phase === 'roll' || phase === 'end'
+    const shot = rig(state, balls, aspect, innerHeight, elapsed)
+    const { yaw } = shot
     const vertical = aspect < 0.88
-    const compact = innerHeight <= 670 && vertical
-    const pull = vertical ? 3.5 : 2.92
-    const shift = vertical ? 0.46 : 1.11
-    const dest = move(
-      move(b, yaw, -pull - 0.48 * follow),
-      yaw + Math.PI / 2,
-      shift * (1 - follow),
-    )
-    const height = (vertical ? 1.88 : 1.34) + 1.4 * follow
-    const pitch = (vertical ? (compact ? 0.33 : 0.248) : 0.155) + 0.31 * follow
-    if (first) {
-      camPos = V(dest.x, height, dest.z)
-      camPitch = pitch
-    }
-    camPitch += (pitch - camPitch) * ease
-    camPos.lerp(
-      V(dest.x, height, dest.z),
-      rolling ? 1 - Math.exp(-elapsed * 11) : ease,
-    )
-
-    camera.position.copy(camPos)
-    camera.rotation.order = 'YXZ'
-    camera.rotation.set(
-      -camPitch,
-      -yaw + (vertical ? 0.117 : 0.2) * (1 - follow),
-      0,
-    )
+    camera.position.set(shot.x, shot.y, shot.z)
+    camera.rotation.set(-shot.pitch, -shot.heading, 0, 'YXZ')
+    camera.fov = shot.fov
+    camera.updateProjectionMatrix()
     const intro = 1 - T.MathUtils.smoothstep(state.introTime, 0.92, 2.12)
-    blur.value = intro * 2.45
+    blur.value = intro * 2.45 + shot.chase * 1.15
     if (intro > 0) {
       const pos = V(-0.402, 1.664, 0.365)
         .applyAxisAngle(V(0, 1, 0), -yaw)
@@ -310,38 +303,40 @@ export async function matchView(render, field, balls, champion) {
       camera.quaternion.slerp(q, intro)
     }
     camera.updateMatrixWorld()
-    first = false
-    wind(time)
+    wind(time, balls)
     tops.forEach((m, i) => {
-      m.material.color.set(
-        i < b.next ? '#27c784' : i === b.next ? '#ff2222' : '#1c4ac2',
-      )
       const g = field.goals[i]
-      const behind = (b.x - g.x) * Math.sin(yaw) - (b.z - g.z) * Math.cos(yaw)
-      const obscures =
-        behind > 0.06 && behind < pull && distance(b, g) < pull && i !== b.next
-      for (const mat of fadeTops[i])
-        mat.opacity = obscures && !rolling ? 0.17 : 1
+      if (!g.peg) m.material.color.set(crownColor(i, b.next))
+      const opacity = visibility(g, shot, b)
+      for (const { mat, alpha, depth } of fadeTops[i]) {
+        mat.opacity = alpha * opacity
+        mat.depthWrite = depth && opacity > 0.9
+      }
     })
     for (const [i, m] of models.entries()) {
       const a = balls[i]
-      if (a.vx || a.vz)
-        m.rotateOnWorldAxis(
-          V(a.vz, 0, -a.vx).normalize(),
-          (elapsed * Math.hypot(a.vx, a.vz)) / R,
-        )
+      m.quaternion.fromArray(a.rotation).multiply(m.userData.start)
       m.position.set(a.x, R, a.z)
-      shades[i].position.set(a.x, 0.006, a.z)
+      shades[i].position.set(a.x, 0.004, a.z)
+      contacts[i].position.set(a.x, 0.002, a.z)
     }
     const pose = rolling ? state.origin : b
-    thomas(pose, aim, swing, !rolling || distance(pose, b) < 2.18, time, intro)
-    feet.visible = malletShadow.visible = !rolling || distance(pose, b) < 2.18
+    thomas(
+      pose,
+      aim,
+      swing,
+      !rolling || distance(pose, b) < shot.pull + 0.35,
+      time,
+      intro,
+    )
+    feet.visible = malletShadow.visible =
+      !rolling || distance(pose, b) < shot.pull + 0.35
     feet.position
       .set(-0.527, 0, 0.29)
       .applyAxisAngle(V(0, 1, 0), -aim)
       .add(V(pose.x, 0, pose.z))
     feet.rotation.y = 1.026 - aim
-    const low = move(pose, aim, -0.32 - 0.9 * Math.sin(swing))
+    const low = move(pose, aim, -R - 0.1995 - 0.9 * Math.sin(swing))
     malletShadow.position.set(low.x, 0.004, low.z)
     malletShadow.rotation.order = 'YXZ'
     malletShadow.rotation.y = -aim
@@ -393,7 +388,7 @@ export async function matchView(render, field, balls, champion) {
       time - (scene.userData.lastShadow || 0) > 0.115
     if (render.shadowMap.needsUpdate) scene.userData.lastShadow = time
     render.render(scene, camera)
-    goalPos = V(goal.x, goal.peg ? 1.16 : 0.83, goal.z).project(camera)
+    goalPos = V(goal.x, goal.peg ? 1.24 : 0.87, goal.z).project(camera)
     return goalPos
   }
   function dispose() {

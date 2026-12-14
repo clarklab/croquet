@@ -1,4 +1,7 @@
-import { R, HALF, move, distance, clamp, MAX, wrap } from './physics.js'
+import { R, HALF, POST, move, distance, clamp, MAX, wrap } from './physics.js'
+import { cameraRig, visibility } from './camera.js'
+import { roundel, crownColor } from './markings.js'
+import { grassLayer, enamelBall } from './software.js'
 
 function image(name) {
   const img = new Image()
@@ -12,10 +15,12 @@ export function lawnView(canvas, field, balls, champion) {
   const c = canvas.getContext('2d', { alpha: false })
   const player = image(champion ? 'gold' : 'swing')
   const skyline = image(['manor', 'amber', 'bay'][field.index])
-  const turf = image('turf')
+  const grass = grassLayer(image('turf'), field.index)
+  const rig = cameraRig()
+  const badges = field.goals.map((_, i) => roundel(i + 1))
+  const spheres = balls.map((_, i) => enamelBall(i))
   let w,
     h,
-    yaw,
     pop = -10,
     spot
   function resize() {
@@ -45,26 +50,23 @@ export function lawnView(canvas, field, balls, champion) {
     if (!w || !h) resize()
     const ball = balls[s.turn]
     const goal = field.goals[ball.next] || field.goals.at(-1)
-    const roll = s.phase === 'roll'
-    const follow = roll ? clamp(s.rollingTime * 1.5, 0, 1) : 0
-    yaw =
-      yaw === undefined
-        ? s.aim
-        : yaw + wrap(s.aim - yaw) * (1 - Math.exp(-elapsed * 9))
-    const horizon = h * (0.27 - 0.13 * follow)
-    const focus = w * (w < h ? 0.56 : 0.4)
-    const lens = Math.min(h * 0.94, w * 1.98)
-    const eye = (((w < h && h < 670 ? 0.65 : 0.7) * h - horizon) * 3.68) / lens
-    const sin = Math.sin(yaw),
-      cos = Math.cos(yaw)
+    const roll = s.phase === 'roll' || s.phase === 'end'
+    const eye = rig(s, balls, w / h, h, elapsed)
+    const lens = h / (2 * Math.tan((eye.fov * Math.PI) / 360))
+    const horizon = h * 0.5 - lens * Math.tan(eye.pitch)
+    const sin = Math.sin(eye.heading),
+      cos = Math.cos(eye.heading)
+    const cp = Math.cos(eye.pitch),
+      sp = Math.sin(eye.pitch)
     function project(p, y = 0) {
-      const x = p.x - ball.x,
-        z = p.z - ball.z
-      const d = 3.68 + x * sin - z * cos
-      const k = lens / Math.max(0.15, d)
+      const x = p.x - eye.x,
+        z = p.z - eye.z
+      const ahead = x * sin - z * cos
+      const d = ahead * cp + (eye.y - y) * sp
+      const k = lens / Math.max(0.1, d)
       return {
-        x: focus + k * (x * cos + z * sin),
-        y: horizon + k * (eye - y),
+        x: w / 2 + k * (x * cos + z * sin),
+        y: h / 2 + k * ((eye.y - y) * cp - ahead * sp),
         d,
         k,
       }
@@ -72,8 +74,11 @@ export function lawnView(canvas, field, balls, champion) {
     c.fillStyle = ['#55a8ed', '#fab768', '#8882c2'][field.index]
     c.fillRect(0, 0, w, h)
     if (skyline.naturalWidth) {
-      const size = Math.max(horizon * 4.3, w * 1.35)
-      const x = focus - size * (0.5 + wrap(yaw) / 2.1)
+      const size = Math.max(lens * 1.94, w * 1.14)
+      const x =
+        w / 2 -
+        size *
+          (0.5 + wrap(eye.heading - [-0.062, 0.25, -0.115][field.index]) / 1.94)
       for (let i = -2; i <= 2; i++) {
         c.save()
         c.translate(
@@ -85,18 +90,9 @@ export function lawnView(canvas, field, balls, champion) {
         c.restore()
       }
     }
-    const grass = c.createLinearGradient(0, horizon, 0, h)
-    grass.addColorStop(0, ['#51772e', '#968139', '#707234'][field.index])
-    grass.addColorStop(1, '#80a23b')
-    c.fillStyle = grass
-    c.fillRect(0, horizon, w, h)
-    if (turf.naturalWidth) {
-      c.globalAlpha = 0.42
-      c.drawImage(turf, 0, horizon, w, h - horizon)
-      c.globalAlpha = 1
-    }
-    // Intersect each stripe or rail with the camera's near plane.
-    function segment(a, b, col, width, fill = false) {
+    grass(c, w, h, horizon, lens, eye)
+    // Trim rails to the near plane.
+    function segment(a, b, col, width) {
       let p = project(a),
         q = project(b)
       if (p.d < 0.25 && q.d < 0.25) return
@@ -124,11 +120,7 @@ export function lawnView(canvas, field, balls, champion) {
       }
       c.fillStyle = col
       c.fill()
-      if (!fill) line([p, q], '#fff6dc', 1.5)
-    }
-    for (let j = -16; j <= 16; j += 4) {
-      segment({ x: j, z: -19 }, { x: j, z: 19 }, '#16390520', 1.3, true)
-      segment({ z: j, x: -19 }, { z: j, x: 19 }, '#16390520', 1.3, true)
+      line([p, q], '#fff6dc', 1.5)
     }
     for (const i of [-1, 1]) {
       segment({ x: 9 * i, z: -13 }, { x: 9 * i, z: 13 }, '#f3e9cb', 0.09)
@@ -158,65 +150,173 @@ export function lawnView(canvas, field, balls, champion) {
       .map((obj) => ({ obj, p: project(obj) }))
       .sort((a, b) => b.p.d - a.p.d)
     for (const { obj, p } of items) {
-      if (p.d < 0.6) continue
+      if (p.d < 0.28) continue
       const i = field.goals.indexOf(obj)
       if (i >= 0) {
-        const width = Math.max(2, 0.064 * p.k)
-        c.globalAlpha = p.d < 3.5 && obj !== goal ? 0.2 : 1
+        c.globalAlpha = visibility(obj, eye, ball)
+        const width = Math.max(1.6, POST * 2 * p.k)
         if (obj.peg) {
-          for (let j = 0; j < 6; j++)
+          oval(p, width * 2.4, width * 0.64, '#051b11a6')
+          for (let j = 0; j < 10; j++)
             line(
-              [project(obj, j / 6), project(obj, (j + 1) / 6)],
-              ['#fff', '#e42122', '#fff', '#f8bd15', '#fff', '#244abb'][j],
+              [project(obj, j / 10), project(obj, (j + 1) / 10)],
+              [
+                '#fff7de',
+                '#c52022',
+                '#fff7de',
+                '#f5b515',
+                '#fff7de',
+                '#143990',
+                '#fff7de',
+                '#c52022',
+                '#fff7de',
+                '#e7ad62',
+              ][j],
               2 * width,
             )
-          oval(project(obj, 1), width * 1.4, width * 1.4, '#ffc441')
+          oval(project(obj, 1), width * 1.43, width * 1.43, '#edb65a')
         } else {
-          const [a, b] = [-HALF, HALF].map((x) =>
-            move(obj, obj.angle + Math.PI / 2, x),
-          )
-          const left = project(a, 0.67),
-            right = project(b, 0.67)
-          const rail = [project(a), left, right, project(b)]
-          line(rail, '#34452085', width + 2)
-          line(rail, '#fff9ea', width)
+          const post = (x) => move(obj, obj.angle + Math.PI / 2, x)
+          const edges = [-1, 1].map((sign) => post(sign * HALF))
+          for (const side of edges) {
+            const base = project(side)
+            oval(base, 1.45 * width, 0.4 * width, '#051b1175')
+            line(
+              [base, project(move(side, 2, 0.54))],
+              '#0a21173d',
+              width * 0.79,
+            )
+          }
+          c.lineCap = 'butt'
+          const rails = [project(edges[0])]
+          for (const sign of [-1, 1]) {
+            for (let j = 0; j <= 12; j++) {
+              const angle = ((sign === -1 ? j : 12 - j) * Math.PI) / 24
+              rails.push(
+                project(
+                  post(sign * (HALF - 0.105 + 0.105 * Math.cos(angle))),
+                  0.545 + 0.105 * Math.sin(angle),
+                ),
+              )
+            }
+          }
+          rails.push(project(edges[1]))
+          line(rails, '#746e53', width + 0.68)
+          line(rails, '#dbd3ba', width)
           line(
-            [left, right],
-            i < ball.next ? '#20ce89' : obj === goal ? '#ed1d26' : '#184bd2',
-            width,
+            rails.map((p) => ({
+              x: p.x - width * 0.19,
+              y: p.y - width * 0.23,
+            })),
+            '#fff9ee',
+            width * 0.51,
           )
+          const top = (x) => project(post(x), 0.65)
+          const crown = c.createLinearGradient(
+            0,
+            top(0).y - width * 0.55,
+            0,
+            top(0).y + width * 0.55,
+          )
+          crown.addColorStop(0, '#fff3cd')
+          crown.addColorStop(0.21, crownColor(i, ball.next))
+          crown.addColorStop(0.52, crownColor(i, ball.next))
+          crown.addColorStop(1, '#341024')
+          line([top(-0.16), top(0.16)], crown, width * 1.12)
+          c.lineCap = 'butt'
+          for (const sign of [-1, 1]) {
+            line(
+              [top(sign * 0.149), top(sign * 0.178)],
+              '#bb731d',
+              width * 1.15,
+            )
+            line(
+              [top(sign * 0.157), top(sign * 0.168)],
+              '#ffe3a2',
+              width * 1.15,
+            )
+            const side = post(sign * HALF)
+            const base = project(side)
+            const size = base.k * POST * 2
+            const tube = c.createLinearGradient(
+              base.x - size / 2,
+              0,
+              base.x + size / 2,
+              0,
+            )
+            tube.addColorStop(0, '#cfbea5')
+            tube.addColorStop(0.33, '#fff9f0')
+            tube.addColorStop(0.58, '#f1eada')
+            tube.addColorStop(1, '#999385')
+            line([project(side, -0.002), project(side, 0.53)], tube, size)
+            line(
+              [project(side, -0.02), project(side, 0.066)],
+              '#172034',
+              size * 1.34,
+            )
+            line(
+              [project(side, 0.045), project(side, 0.07)],
+              '#ad6a1c',
+              size * 1.34,
+            )
+            line(
+              [project(side, 0.057), project(side, 0.068)],
+              '#ffe39e',
+              size * 1.34,
+            )
+            line(
+              [project(side, 0.087), project(side, 0.098)],
+              '#332333',
+              size * 1.05,
+            )
+          }
+          c.lineCap = 'round'
+          const mid = top(0),
+            radius = mid.k * 0.077
+          c.save()
+          c.translate(mid.x, mid.y)
+          c.scale(
+            Math.max(0.26, Math.abs(Math.cos(obj.angle - eye.heading))),
+            1,
+          )
+          c.beginPath()
+          c.arc(0, 0, radius, 0, Math.PI * 2)
+          c.clip()
+          c.drawImage(badges[i], -radius, -radius, 2 * radius, 2 * radius)
+          c.restore()
         }
         c.globalAlpha = 1
       } else {
         const b = project(obj, R),
           r = b.k * R
-        oval(p, r * 1.28, r * 0.47, '#112505aa')
-        const g = c.createRadialGradient(
-          b.x - 0.3 * r,
-          b.y - 0.45 * r,
-          0,
-          b.x,
-          b.y,
-          r,
+        oval(
+          { x: p.x + r * 0.43, y: p.y + r * 0.09 },
+          r * 1.34,
+          r * 0.43,
+          '#081e1942',
         )
-        g.addColorStop(0, '#fff')
-        g.addColorStop(0.32, obj === balls[0] ? '#ff3427' : '#428aff')
-        g.addColorStop(1, obj === balls[0] ? '#820024' : '#05145f')
-        oval(b, r, r, g)
-        line(
-          [
-            { x: b.x - r * 0.8, y: b.y + r * 0.51 },
-            { x: b.x + r * 0.8, y: b.y - r * 0.51 },
-          ],
-          '#ffdc87',
-          r * 0.12,
-        )
+        const shade = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 1.8)
+        shade.addColorStop(0, '#0b1605e6')
+        shade.addColorStop(0.5, '#132709aa')
+        shade.addColorStop(1, '#12240400')
+        c.save()
+        c.translate(p.x, p.y)
+        c.scale(1, 0.54)
+        c.translate(-p.x, -p.y)
+        oval(p, r * 1.8, r * 1.8, shade)
+        c.restore()
+        spheres[balls.indexOf(obj)](c, obj, b, r, eye)
       }
     }
     const origin = roll ? s.origin : ball
-    if (player.naturalWidth && distance(ball, origin) < 1.2) {
+    if (
+      player.naturalWidth &&
+      distance(ball, origin) < 2.45 &&
+      project(origin).d > 0.45
+    ) {
       const p = project(origin)
-      const k = p.k * 1.01
+      const k = p.k * 1.09
+      c.globalAlpha = clamp((2.45 - distance(ball, origin)) * 1.7, 0, 1)
       const frame = clamp(Math.round(s.swing / 0.09) + 5, 0, 15)
       oval(
         { x: p.x - 0.51 * k, y: p.y + 0.14 * k },
@@ -224,6 +324,16 @@ export function lawnView(canvas, field, balls, champion) {
         0.09 * k,
         '#0b220951',
       )
+      const head = project(
+        move(origin, s.aim, -R - 0.1995 - 0.9 * Math.sin(s.swing)),
+      )
+      if (head.d > 0.4)
+        oval(
+          { x: head.x - 0.03 * k, y: head.y - 0.034 * k },
+          k * 0.11,
+          k * 0.059,
+          'rgba(10,23,14,' + 0.42 * Math.exp(-(s.swing ** 2) * 8) + ')',
+        )
       c.drawImage(
         player,
         (frame % 4) * 256,
@@ -236,6 +346,7 @@ export function lawnView(canvas, field, balls, champion) {
         k * 2.56,
       )
     }
+    c.globalAlpha = 1
     const age = s.time - pop
     if (age < 1)
       for (let i = 0; i < 34; i++) {
@@ -245,7 +356,7 @@ export function lawnView(canvas, field, balls, champion) {
         )
         oval(p, 2, 3, ['#ffce12', '#fff', '#ff4949'][i % 3])
       }
-    const t = project(goal, goal.peg ? 1.16 : 0.83)
+    const t = project(goal, goal.peg ? 1.24 : 0.87)
     return { x: (t.x * 2) / w - 1, y: 1 - (t.y * 2) / h }
   }
   return {

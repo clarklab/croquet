@@ -39,7 +39,7 @@ try {
     )
     render.setSize(256, 512, false)
     const camera = new T.OrthographicCamera(-1, 0.28, 1.94, -0.62, 0.1, 12)
-    camera.position.set(0.65, 2.4, 5)
+    camera.position.set(1.16, 2.59, 5)
     camera.lookAt(0, 0, 0)
     for (const champion of [false, true]) {
       const scene = new T.Scene()

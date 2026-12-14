@@ -11,6 +11,7 @@ import {
   strike,
   suggestion,
   linedUp,
+  inHoop,
   distance,
   direction,
   clamp,
@@ -74,6 +75,7 @@ function soundIcon() {
 soundIcon()
 showTitle(cups() === 3)
 function modal(id, title, html, closable = true) {
+  audio.roll(0)
   screen = id
   hold = drag = null
   popup.innerHTML =
@@ -201,7 +203,7 @@ function help() {
   modal(
     'help',
     'How to play',
-    '<p><strong>01 &nbsp; Run the hoops</strong><br>Roll through each marked hoop in order, from either side. Hit the striped peg to finish. Beat par to improve your solo score.</p>' +
+    '<p><strong>01 &nbsp; Run the hoops</strong><br>Roll the entire ball through each marked hoop in order, from either side. Hit the striped peg to finish. Beat par to improve your solo score.</p>' +
       '<p><strong>02 &nbsp; Line up</strong><br>Drag across the lawn or use the arrows. Yellow dots mean a clear angle. If the hoop is side-on, move around it first. The crosshair resets your aim.</p>' +
       '<p><strong>03 &nbsp; Swing</strong><br>Hold Swing or the space bar. Release in the green zone for enough power to reach the target. The ring shows where you’d stop on open grass.</p>' +
       '<p><strong>04 &nbsp; Head to head</strong><br>First to finish wins. Earn one extra turn by running a hoop or hitting the other ball. Ball hits only earn a bonus once per turn.</p>' +
@@ -469,8 +471,9 @@ function resetShot(first = false) {
     aim: direction(b, plan) + offset,
     plan,
     power: 0,
-    swing: 0.035,
+    swing: 0.14,
     rollingTime: 0,
+    travel: 0,
     passed: false,
     roquet: false,
     winner: null,
@@ -512,8 +515,8 @@ function hitEvent(type, b, v) {
   if (state.winner !== null) return
   audio.effect(type, v)
   if (type === 'peg' || type === 'hoop') {
-    view.burst(b, state.time)
     if (type === 'peg') {
+      view.burst(b, state.time)
       state.winner = balls.indexOf(b)
       state.winTime = state.time
       tell('Peg hit!', 2)
@@ -553,7 +556,7 @@ function charge() {
 }
 function release() {
   if (state?.phase !== 'charge' || cpu()) return
-  state.power = Math.max(0.09, state.power)
+  state.power = Math.max(0.11, state.power)
   state.phase = 'hit'
   state.phaseTime = 0
 }
@@ -561,7 +564,7 @@ function cancelInput() {
   hold = drag = null
   if (state?.phase === 'charge' && !cpu()) {
     state.phase = 'aim'
-    state.swing = 0.035
+    state.swing = 0.14
     state.power = 0
   }
 }
@@ -594,15 +597,16 @@ function animate(delta) {
         : t >= end
           ? (t - extra) / 1.48
           : s.lo + ((s.hi - s.lo) * (t - start)) / (end - start)
-    s.swing = 0.035 + s.power * 0.83
+    s.swing = 0.14 + s.power * 0.73
     if (cpu() && (s.power >= s.bot.power || s.phaseTime >= 1.48)) {
       s.power = s.bot.power
       s.phase = 'hit'
       s.phaseTime = 0
     }
   } else if (s.phase === 'hit') {
-    const t = clamp(s.phaseTime / 0.148, 0, 1)
-    s.swing = (0.035 + s.power * 0.83) * (1 - t * t)
+    // Accelerate through the bottom of the arc, with contact at swing zero.
+    const t = clamp(s.phaseTime / (0.18 + s.power * 0.042), 0, 1)
+    s.swing = (0.14 + s.power * 0.73) * Math.cos((t * Math.PI) / 2)
     if (t >= 1) {
       strike(b, s.aim, s.power)
       s.origin = { ...b }
@@ -613,19 +617,23 @@ function animate(delta) {
     }
   } else if (s.phase === 'roll') {
     s.rollingTime += delta
+    const recovery = clamp((s.phaseTime - 0.15) / 0.62, 0, 1)
+    const extent = 0.45 * s.power
     s.swing =
-      -Math.sin(Math.min(1, s.phaseTime / 0.72) * Math.PI) * 0.53 * s.power
-    if (s.winner !== null) {
-      if (s.time - s.winTime > 1.23) finish(s.winner)
-      return
-    }
+      s.phaseTime < 0.15
+        ? -extent * Math.sin((s.phaseTime * Math.PI) / 0.3)
+        : -extent + (0.14 + extent) * recovery * recovery * (3 - 2 * recovery)
     carry += delta
     while (carry >= dt) {
       carry -= dt
-      if (!step(arena, balls, hitEvent)) {
+      const x = b.x,
+        z = b.z
+      const moving = step(arena, balls, hitEvent)
+      s.travel += Math.hypot(x - b.x, z - b.z)
+      if (!moving) {
         if (!s.stopped) s.stopped = s.time
         if (
-          s.time - s.stopped > 0.53 &&
+          s.time - s.stopped > 0.94 &&
           s.time > s.until &&
           s.winner === null
         ) {
@@ -636,6 +644,8 @@ function animate(delta) {
       }
     }
     carry %= dt
+    audio.roll(Math.max(...balls.map((a) => Math.hypot(a.vx, a.vz))))
+    if (s.winner !== null && s.time - s.winTime > 1.45) finish(s.winner)
   }
 }
 function frame(now) {
@@ -657,7 +667,7 @@ function frame(now) {
   s.locked = !!g && linedUp(b, g, s.aim)
   const p = view.draw(s, elapsed)
   const label = $('target'),
-    roll = s.phase === 'roll',
+    roll = s.phase === 'roll' || s.phase === 'end',
     charging = s.phase === 'charge'
   label.hidden = !g || roll || (s.phaseTime < s.wait && s.phase === 'aim')
   if (g && !roll) {
@@ -681,21 +691,29 @@ function frame(now) {
     $('fill').style.width = $('mark').style.left = s.power * 100 + '%'
     $('tip').textContent = cpu()
       ? 'CPU lining up…'
-      : charging
+      : charging || s.phase === 'hit'
         ? Math.round(100 * s.power) +
           '%  ·  ' +
           (s.power * s.power * MAX).toFixed(1) +
           ' m'
-        : plan !== g
-          ? 'Side angle · Set up a better shot'
-          : a > MAX
-            ? 'Long shot · Move closer first'
-            : s.locked
-              ? 'On line! Release in the green zone'
-              : 'Drag left or right to aim'
+        : inHoop(b, g)
+          ? 'Roll fully through the hoop'
+          : plan !== g
+            ? 'Side angle · Set up a better shot'
+            : a > MAX
+              ? 'Long shot · Move closer first'
+              : s.locked
+                ? 'On line! Release in the green zone'
+                : 'Drag left or right to aim'
   }
   $('toast').textContent = s.until > s.time ? s.toast : ''
+  $('tip').classList.toggle('charging', charging || s.phase === 'hit')
   $('console').hidden = roll
+  if (roll) {
+    $('travel').textContent = s.travel.toFixed(1) + ' m'
+    $('speed').textContent = Math.hypot(b.vx, b.vz).toFixed(1) + ' m/s'
+  }
+  $('telemetry').hidden = !roll
   swingButton.querySelector('span').textContent = cpu()
     ? 'CPU turn'
     : charging

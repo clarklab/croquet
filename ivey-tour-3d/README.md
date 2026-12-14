@@ -9,7 +9,7 @@ A mobile-first WebGL 2 croquet game with three original lawns. The game runs ent
 1. Choose **Play Game**, a mode and a lawn. Tap anywhere to skip the opening camera move.
 2. Drag left or right to aim. The arrows make finer adjustments. The crosshair aligns the shot with the current target or a setup position if the angle is too tight.
 3. Hold **Swing** and release as the white marker enters the green zone. The ring shows stopping distance on open grass. The line indicates the shooting direction, so watch for balls, rails and posts.
-4. Clear the marked hoops in order, from either direction. Hit the striped peg to finish. Use the map button for an overhead route.
+4. Roll the whole ball through the marked hoops in order, from either direction. If the ball stops in an opening, continue through on your next shot. Hit the striped peg to finish. Use the map button for an overhead route.
 
 On a keyboard, use the left and right arrows to aim, Space to charge and release, M for the map and Escape to pause.
 
@@ -21,7 +21,7 @@ On a keyboard, use the left and right arrows to aim, Space to charge and release
 
 In solo play, finish all three lawns at par or better to win the League Cup and equip the golden mallet. In a CPU or two-player round, red goes first. Complete a hoop or strike the other ball to keep the turn. Only one ball-hit bonus is awarded before the turn passes or another hoop is cleared. The first ball to finish wins.
 
-These are short arcade rules with wider hoops and bankable boundaries. The 180 Hz simulation applies grass resistance, loss of speed on impact and momentum transfer between balls. Both players use Tom's model.
+These are short arcade rules with wider hoops and bankable boundaries. The 180 Hz simulation models skid, rolling resistance, rebound and momentum transfer between balls. Both renderers read the same ball orientation, which follows its spin through the whole shot. The low tracking camera follows the roll, with distance and speed shown as it settles. Both players use Tom's model.
 
 ## Run locally
 
@@ -56,6 +56,8 @@ The title screen uses the playable Tom model with a separate resting pose. Reduc
 Three.js renders Tom, the equipment, turf and flags in real time. The distant scenery uses panoramic image textures blended around each lawn. The face uses front and profile textures fitted to a subdivided mesh. The camera shifts focus as the player bends into the opening shot. The renderer adapts its resolution to sustained slow frames. See `art/prompts.md` for the built-in imagegen prompts. The new masters include the HD portraits and polo, trousers, turf and the four landscape textures in `art/`. The PNG masters are outside the published folder. Run `npm run art` to rebuild the WebP textures and cover assets, icons and social card.
 
 `npm test` runs the simulation tests. To exercise the UI with a local server running, install Playwright browsers with `npx playwright install chromium webkit`. Use `npm run smoke` for Chromium and `node tests/webkit.js` for WebKit. Run `node tests/pixel.js` to check scene pixels, idle motion and continued play through simulated graphics failures in Chromium with Pixel emulation. The tests target port 5173 by default. Set URL_TEST to test another local preview. The screenshot scripts write to `screens/`.
+
+To check the stripe moving across the ball during an actual scored shot, run `node tests/drive.js` for WebGL and `LITE=1 node tests/drive.js` for light graphics. Add `CAPTURE=1` to save all frames at 30 simulation frames per second. The test drives a fixed clock and does not measure device performance.
 
 Font and Three.js licenses are included in `public/licenses`.
 

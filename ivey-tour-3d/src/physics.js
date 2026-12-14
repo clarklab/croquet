@@ -3,7 +3,7 @@ export const R = 0.092,
   POST = 0.032,
   HALF = 0.31,
   PEG = 0.068,
-  DRAG = 1.48,
+  DRAG = 0.95,
   MAX = 17
 export const dt = 1 / 180,
   bounds = [9, 13]
@@ -70,19 +70,154 @@ export function field(index) {
   })
   return { ...c, start, goals, posts, index }
 }
+// sx and sz are the surface speeds produced by forward spin (R * omega)
+// in lawn coordinates. In pure rolling these match the centre's velocity.
+// Solid sphere inertia 2/5 mR² makes sliding friction change spin 2.5 times
+// faster than it changes linear speed. The mallet catches just above centre.
+const inertiaRatio = 2.5,
+  slipDrag = 5.4,
+  startSpin = 0.34,
+  speedDrag = 0.13
+
 export function newBall(p) {
-  return { ...p, vx: 0, vz: 0, next: 0, shots: 0 }
+  return {
+    ...p,
+    vx: 0,
+    vz: 0,
+    sx: 0,
+    sz: 0,
+    rotation: [0, 0, 0, 1],
+    roll: 0,
+    crossing: 0,
+    next: 0,
+    shots: 0,
+  }
 }
+
+// Rolling resistance = DRAG + speedDrag * speed. Integrate exactly so short
+// putts and the very last fraction of a frame stop at the predicted distance.
+function stopTime(speed) {
+  return Math.log1p((speed * speedDrag) / DRAG) / speedDrag
+}
+
+function launchSpeed(range) {
+  if (range <= 0) return 0
+  // Invert the continuous skid + roll curve once at impact, leaving the
+  // distance meter and CPU predictions independent of frame rate.
+  let lo = 0,
+    hi = 12
+  for (let i = 0; i < 32; i++) {
+    const v = (lo + hi) * 0.5
+    const skidTime = (v * (1 - startSpin)) / ((1 + inertiaRatio) * slipDrag)
+    const u = v - slipDrag * skidTime
+    const skid = (v + u) * skidTime * 0.5
+    const roll = (u - DRAG * stopTime(u)) / speedDrag
+    if (skid + roll < range) lo = v
+    else hi = v
+  }
+  return (lo + hi) * 0.5
+}
+
 export function strike(b, aim, power) {
-  const speed = Math.sqrt(2 * DRAG * MAX) * power
+  const speed = launchSpeed(MAX * clamp(power, 0, 1) ** 2)
   b.vx = Math.sin(aim) * speed
   b.vz = -Math.cos(aim) * speed
+  b.sx = b.vx * startSpin
+  b.sz = b.vz * startSpin
   b.shots++
 }
 export function powerFor(d) {
-  return Math.min(1, Math.sqrt(d / MAX))
+  return Math.sqrt(clamp(d / MAX, 0, 1))
+}
+
+// Free motion over one short interval. Keep the integrated surface travel
+// separate from translation so the stripe spins up as the turf takes hold.
+function motion(b, time) {
+  let { vx, vz, sx, sz } = b
+  let dx = 0,
+    dz = 0,
+    rx = 0,
+    rz = 0
+  const slipX = vx - sx,
+    slipZ = vz - sz
+  if (slipX || slipZ) {
+    const slip = Math.hypot(slipX, slipZ)
+    const t = Math.min(time, slip / ((1 + inertiaRatio) * slipDrag))
+    const change = (slipDrag * t) / slip
+    const jx = slipX * change,
+      jz = slipZ * change
+    dx = (vx - jx * 0.5) * t
+    dz = (vz - jz * 0.5) * t
+    rx = (sx + inertiaRatio * jx * 0.5) * t
+    rz = (sz + inertiaRatio * jz * 0.5) * t
+    vx -= jx
+    vz -= jz
+    sx += inertiaRatio * jx
+    sz += inertiaRatio * jz
+    time -= t
+  }
+  if (time > 0) {
+    const v = Math.hypot(vx, vz)
+    if (v) {
+      const drop = -(v + DRAG / speedDrag) * Math.expm1(-speedDrag * time)
+      const loss = Math.min(drop, v)
+      const t = drop >= v ? stopTime(v) : time
+      const scale = (loss - DRAG * t) / (speedDrag * v)
+      dx += vx * scale
+      dz += vz * scale
+      rx += vx * scale
+      rz += vz * scale
+      if (loss === v) {
+        vx = vz = 0
+      } else {
+        vx *= 1 - loss / v
+        vz *= 1 - loss / v
+      }
+    }
+    sx = vx
+    sz = vz
+  }
+  return { dx, dz, rx, rz, vx, vz, sx, sz }
+}
+
+// Premultiply a world-space rotation about (rz,0,-rx) by the previous
+// attitude. The renderer can sample at any cadence without losing turns.
+function spin(b, rx, rz) {
+  if (!b.rotation || !(rx || rz)) return
+  const d = Math.hypot(rx, rz)
+  const half = d / (2 * R)
+  b.roll += 2 * half
+  const sin = Math.sin(half) / d
+  const i = rz * sin,
+    k = -rx * sin,
+    w = Math.cos(half)
+  const [x, y, z, a] = b.rotation
+  b.rotation = [
+    w * x + i * a - k * y,
+    w * y + k * x - i * z,
+    w * z + k * a + i * y,
+    w * a - i * x - k * z,
+  ]
+}
+
+// A ball at rest in the opening should continue through the wicket.
+export function inHoop(b, g) {
+  if (g.peg) return false
+  const x = b.x - g.x,
+    z = b.z - g.z,
+    s = Math.sin(g.angle),
+    c = Math.cos(g.angle)
+  return (
+    Math.abs(x * s - z * c) < R &&
+    Math.abs(x * c + z * s) <= HALF - R - POST + 1e-6
+  )
+}
+function exitAngle(b, g) {
+  const sign = b.crossing || Math.sign(Math.cos(direction(b, g) - g.angle))
+  return g.angle + (sign < 0 ? Math.PI : 0)
 }
 export function linedUp(b, g, a) {
+  if (inHoop(b, g)) return Math.cos(a - exitAngle(b, g)) > 0.94
   const da = wrap(a - direction(b, g)),
     d = distance(b, g)
   if (Math.cos(da) < 0) return false
@@ -93,93 +228,162 @@ export function linedUp(b, g, a) {
 }
 // At a narrow angle, set up a second shot on the nearer open face.
 export function suggestion(b, g) {
+  if (inHoop(b, g)) return move(b, exitAngle(b, g), 0.84)
   if (g.peg || linedUp(b, g, direction(b, g))) return g
   let a = g.angle
   if (Math.cos(direction(b, g) - a) > 0) a += Math.PI
   return move(g, a, 1.65)
 }
-export function step(field, balls, events = () => {}) {
-  let moving = false
-  const { goals, posts } = field
-  for (const b of balls) {
-    let v = Math.hypot(b.vx, b.vz)
-    if (!v) continue
-    const dx = b.vx / v,
-      dz = b.vz / v
-    const run = Math.max(0, v - DRAG * dt)
-    const travel = (v * v - run * run) / (2 * DRAG)
-    const x = b.x,
-      z = b.z
-    b.x += dx * travel
-    b.z += dz * travel
-    b.vx = dx * run
-    b.vz = dz * run
-    for (const [i, k] of ['x', 'z'].entries()) {
-      const sign = Math.sign(b[k])
-      if (Math.abs(b[k]) > bounds[i] - R) {
-        b[k] = sign * (bounds[i] - R)
-        b['v' + k] *= -0.52
-        events('bank', b, v)
-      }
-    }
+// Earliest inward intersection of a segment with a circle. Sweeping the
+// relative path also handles fast, grazing roquets between simulation ticks.
+function circleTime(x, z, dx, dz, r) {
+  if (Math.abs(x) > r + Math.abs(dx) || Math.abs(z) > r + Math.abs(dz))
+    return Infinity
+  const approach = -x * dx - z * dz
+  if (approach <= 0) return Infinity
+  const gap = x * x + z * z - r * r
+  if (gap <= 0) return 0
+  const discriminant = approach * approach - (dx * dx + dz * dz) * gap
+  if (discriminant <= 0) return Infinity
+  return gap / (approach + Math.sqrt(discriminant))
+}
+
+function firstImpact(posts, balls, paths) {
+  let end = 1,
+    hit
+  for (let i = 0; i < balls.length; i++) {
+    const b = balls[i],
+      { dx, dz } = paths[i]
+    if (!(dx || dz)) continue
     for (const p of posts) {
-      const d = distance(b, p)
-      if (d >= p.r + R) continue
-      const nx = (b.x - p.x) / d,
-        nz = (b.z - p.z) / d
-      const vn = b.vx * nx + b.vz * nz
-      b.x = p.x + nx * (R + p.r + 0.00001)
-      b.z = p.z + nz * (R + p.r + 0.00001)
-      if (vn < 0) {
-        b.vx -= 1.61 * vn * nx
-        b.vz -= 1.61 * vn * nz
-        if (p.peg && goals[b.next]?.peg) {
-          b.next++
-          events('peg', b, v)
-        } else events('post', b, -vn)
+      const f = circleTime(b.x - p.x, b.z - p.z, dx, dz, R + p.r)
+      if (f <= end) {
+        end = f
+        hit = { a: b, post: p, end }
       }
     }
-    const g = goals[b.next]
-    if (g && !g.peg) {
-      const s = Math.sin(g.angle),
-        c = Math.cos(g.angle)
-      const prev = (x - g.x) * s - (z - g.z) * c,
-        now = (b.x - g.x) * s - (b.z - g.z) * c
-      if (prev < 0 !== now < 0) {
-        const t = prev / (prev - now)
-        const cross =
-          (x - g.x + (b.x - x) * t) * c + (z - g.z + (b.z - z) * t) * s
-        if (Math.abs(cross) <= HALF - R - POST + 0.001) {
-          b.next++
-          events('hoop', b, v)
-        }
+    if (Math.abs(b.x + dx) >= bounds[0] - R && b.x * dx > 0) {
+      const f = (bounds[0] - R - Math.abs(b.x)) / Math.abs(dx)
+      if (f <= end) {
+        end = Math.max(0, f)
+        hit = { a: b, nx: -Math.sign(dx), nz: 0, end }
       }
     }
-    if (run) moving = true
+    if (Math.abs(b.z + dz) >= bounds[1] - R && b.z * dz > 0) {
+      const f = (bounds[1] - R - Math.abs(b.z)) / Math.abs(dz)
+      if (f <= end) {
+        end = Math.max(0, f)
+        hit = { a: b, nx: 0, nz: -Math.sign(dz), end }
+      }
+    }
   }
   if (balls.length === 2) {
     const [a, b] = balls,
-      d = distance(a, b)
-    if (d < 2 * R) {
-      const nx = (b.x - a.x) / d,
-        nz = (b.z - a.z) / d
-      const imp = ((a.vx - b.vx) * nx + (a.vz - b.vz) * nz) * 0.935
-      const pen = (2 * R - d + 0.00001) / 2
-      a.x -= nx * pen
-      a.z -= nz * pen
-      b.x += nx * pen
-      b.z += nz * pen
-      if (imp > 0) {
-        a.vx -= imp * nx
-        a.vz -= imp * nz
-        b.vx += imp * nx
-        b.vz += imp * nz
-        events('roquet', a, imp)
-        moving = true
-      }
+      [u, v] = paths
+    const f = circleTime(a.x - b.x, a.z - b.z, u.dx - v.dx, u.dz - v.dz, 2 * R)
+    if (f <= end) hit = { a, b, end: f }
+  }
+  return hit
+}
+
+function rebound({ a, b, post, nx, nz }, goals, events) {
+  // Normal points into the lawn, or from the other ball toward a.
+  if (post || b) {
+    const other = post || b
+    const d = distance(a, other)
+    nx = (a.x - other.x) / d
+    nz = (a.z - other.z) / d
+    const shift = (R + (post ? post.r : R) - d + 1e-7) / (b ? 2 : 1)
+    a.x += nx * shift
+    a.z += nz * shift
+    if (b) {
+      b.x -= nx * shift
+      b.z -= nz * shift
     }
   }
-  return moving
+  const speed = ((b?.vx ?? 0) - a.vx) * nx + ((b?.vz ?? 0) - a.vz) * nz
+  const bounce = b ? 0.94 : post ? 0.72 : 0.62
+  const impulse = ((1 + bounce) * Math.max(speed, 0)) / (b ? 2 : 1)
+  // Ground contact couples some of the incoming roll into the rebound.
+  // Keep the rest as slip. A glancing contact preserves tangential motion.
+  const incoming = ((b?.sx ?? 0) - a.sx) * nx + ((b?.sz ?? 0) - a.sz) * nz
+  // At near-rest, slip can try to push a touching ball back into a rail
+  // even as its centre moves away. Dissipate that spin at zero-time contact.
+  const transfer =
+    impulse > 0
+      ? Math.min(impulse * 0.67, Math.max(0, incoming) * (b ? 0.65 : 1.08))
+      : Math.max(0, incoming) / (b ? 2 : 1)
+  a.vx += impulse * nx
+  a.vz += impulse * nz
+  a.sx += transfer * nx
+  a.sz += transfer * nz
+  if (b) {
+    b.vx -= impulse * nx
+    b.vz -= impulse * nz
+    b.sx -= transfer * nx
+    b.sz -= transfer * nz
+    if (impulse) events('roquet', a, impulse)
+    return
+  }
+  if (!impulse) return
+  if (post?.peg && goals[a.next]?.peg) {
+    a.next++
+    events('peg', a, speed)
+  } else events(post ? 'post' : 'bank', a, speed)
+}
+
+function advance(b, path, t, goals, events) {
+  const x = b.x,
+    z = b.z
+  b.x += path.dx * t
+  b.z += path.dz * t
+  spin(b, path.rx * t, path.rz * t)
+  if (t === 1) {
+    b.vx = path.vx
+    b.vz = path.vz
+    b.sx = path.sx
+    b.sz = path.sz
+  } else {
+    for (const key of ['vx', 'vz', 'sx', 'sz'])
+      b[key] += (path[key] - b[key]) * t
+  }
+  const g = goals[b.next]
+  if (!g || g.peg || (b.x === x && b.z === z)) return
+  const s = Math.sin(g.angle),
+    c = Math.cos(g.angle)
+  const prev = (x - g.x) * s - (z - g.z) * c,
+    now = (b.x - g.x) * s - (b.z - g.z) * c
+  // Passing the centre line starts a run. The point only counts when
+  // the trailing edge clears the hoop, even if that takes another shot.
+  if (b.crossing) {
+    if (now * b.crossing < 0) b.crossing = 0
+  } else if ((prev <= 0 && now > 0) || (prev >= 0 && now < 0)) {
+    const f = prev / (prev - now)
+    const cross = (x - g.x + (b.x - x) * f) * c + (z - g.z + (b.z - z) * f) * s
+    if (Math.abs(cross) <= HALF - R - POST + 1e-6) b.crossing = Math.sign(now)
+  }
+  if (b.crossing * now >= R) {
+    b.next++
+    b.crossing = 0
+    events('hoop', b, Math.hypot(b.vx, b.vz))
+  }
+}
+
+export function step(field, balls, events = () => {}) {
+  let remaining = dt
+  // Continue the unused fraction of the step after an impact, including
+  // double contacts at a corner. Bound iterations for tightly pinned balls.
+  for (let i = 0; i < 6 && remaining > 0; i++) {
+    const paths = balls.map((b) => motion(b, remaining))
+    const hit = firstImpact(field.posts, balls, paths)
+    const t = hit ? hit.end : 1
+    for (let j = 0; j < balls.length; j++)
+      advance(balls[j], paths[j], t, field.goals, events)
+    if (!hit) break
+    rebound(hit, field.goals, events)
+    remaining *= 1 - t
+  }
+  return balls.some((b) => b.vx || b.vz || b.sx || b.sz)
 }
 
 export function computer(field, balls) {
@@ -195,10 +399,10 @@ export function computer(field, balls) {
     const offset = i ? Math.ceil(i / 2) ** 1.7 * 0.011 * (i % 2 ? 1 : -1) : 0
     const aim = angle + offset
     const power = powerFor(d + (target === g ? 0.75 : 0) + (i % 3) * 0.35)
-    const test = balls.map((ball) => ({ ...ball }))
+    const test = balls.map((ball) => ({ ...ball, rotation: null }))
     const t = test[1]
     strike(t, aim, power)
-    for (let j = 0; j < 1000 && step(field, test); j++);
+    for (let j = 0; j < 1300 && step(field, test); j++);
     const next = field.goals[t.next]
     const score =
       (t.next - b.next) * 30 -

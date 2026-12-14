@@ -1,4 +1,4 @@
-let ctx, master, notes, timer
+let ctx, master, notes, timer, rolling, rollFilter
 export const read = (key, fallback) => {
   try {
     return JSON.parse(localStorage.getItem('ivey-' + key)) ?? fallback
@@ -57,6 +57,7 @@ function noise(length, frequency, level) {
   n.stop(t + length)
 }
 export function toggle() {
+  roll(0)
   enabled = !enabled
   write('audio', enabled)
   start()
@@ -76,18 +77,54 @@ export function effect(type, v) {
       tone(n / 2, 0.43, 0.12, i * 0.09)
     })
     noise(1.5, 1200, 0.11)
-  } else if (type === 'strike' || type === 'roquet' || type === 'bank') {
-    const a = type === 'strike' ? 1 : 0.65
-    noise(0.078, 1920, 0.54 * a)
-    tone(680, 0.096, 0.67 * a, 0, 390)
-    tone(265, 0.166, 0.68 * a, 0, 120)
-    tone(1250, 0.059, 0.32 * a)
-    if (type === 'strike') noise(0.4 + v * 1.75, 330, 0.125)
-  } else if (v > 0.12) {
-    tone(1770, 0.42, 0.18, 0, 1610)
-    tone(672, 0.23, 0.23)
-    noise(0.066, 1660, 0.18)
+  } else if (type === 'strike') {
+    const strength = 0.3 + v * 0.7
+    noise(0.047, 2650, 0.62 * strength)
+    tone(221, 0.165, 0.7 * strength, 0, 180)
+    tone(483, 0.126, 0.52 * strength, 0, 451)
+    tone(1220, 0.072, 0.37 * strength, 0, 1190)
+    tone(1840, 0.055, 0.16 * strength)
+  } else if (ctx && enabled && v > 0.12) {
+    if (ctx.currentTime - (lastContact[type] ?? -1) < 0.04) return
+    lastContact[type] = ctx.currentTime
+    const strength = Math.min(1, Math.sqrt(v / 4))
+    if (type === 'roquet') {
+      noise(0.044, 2850, 0.48 * strength)
+      tone(1320, 0.083, 0.56 * strength)
+      tone(824, 0.094, 0.42 * strength)
+    } else if (type === 'bank') {
+      noise(0.087, 780, 0.53 * strength)
+      tone(190, 0.14, 0.67 * strength, 0, 149)
+    } else {
+      tone(1770, 0.51, 0.23 * strength)
+      tone(704, 0.28, 0.33 * strength)
+      noise(0.048, 2010, 0.32 * strength)
+    }
   }
+}
+const lastContact = {}
+// A continuous filtered contact sound tracks actual speed after banks and
+// impacts. Fade it as the ball settles, or immediately on pause.
+export function roll(speed) {
+  if (!ctx || !enabled || (!speed && !rolling)) return
+  if (!rolling) {
+    const source = ctx.createBufferSource()
+    source.buffer = notes
+    source.loop = true
+    rollFilter = ctx.createBiquadFilter()
+    rollFilter.type = 'bandpass'
+    rollFilter.Q.value = 0.61
+    rolling = ctx.createGain()
+    rolling.gain.value = 0
+    source.connect(rollFilter).connect(rolling).connect(master)
+    source.start()
+  }
+  rollFilter.frequency.setTargetAtTime(125 + speed * 98, ctx.currentTime, 0.04)
+  rolling.gain.setTargetAtTime(
+    Math.min(0.105, speed * 0.029),
+    ctx.currentTime,
+    0.042,
+  )
 }
 export function ambience(on) {
   clearInterval(timer)
