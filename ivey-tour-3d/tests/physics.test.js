@@ -68,39 +68,41 @@ test('the peg is only live after all hoops', () => {
   assert.deepEqual(run(f, [a]), ['post'])
   assert.equal(a.next, 0)
 })
-for (const index of [0, 1, 2]) {
-  const f = field(index)
-  test(f.name + ' can be completed under par with the power guide', () => {
-    const b = newBall(f.start)
-    while (b.shots < f.par && b.next < f.goals.length) {
-      const g = f.goals[b.next],
-        t = suggestion(b, g),
-        aim = direction(b, t)
-      if (g === t) assert.ok(linedUp(b, g, aim))
-      strike(b, aim, powerFor(distance(b, t) + (t === g ? 0.81 : 0)))
-      run(f, [b])
-    }
-    assert.equal(b.next, f.goals.length)
-    assert.ok(b.shots < f.par)
-  })
-  test(f.name + ' CPU completes from blue start', () => {
-    const a = newBall(f.start),
-      b = newBall({ x: a.x + 0.52, z: a.z + 0.35 })
-    const random = Math.random
-    let seed = 19
-    Math.random = () => (seed = Math.imul(48271, seed) >>> 0) / 4294967296
-    try {
-      while (b.shots < 28 && b.next < f.goals.length) {
-        let { aim, power } = computer(f, [a, b])
-        strike(b, aim, power)
-        run(f, [a, b])
+for (const precision of [false, true])
+  for (const index of [0, 1, 2]) {
+    const f = field(index, precision)
+    const label = f.name + (precision ? ' Precision' : ' Club')
+    test(label + ' can be completed under par with the power guide', () => {
+      const b = newBall(f.start)
+      while (b.shots < f.par && b.next < f.goals.length) {
+        const g = f.goals[b.next],
+          t = suggestion(b, g),
+          aim = direction(b, t)
+        if (g === t) assert.ok(linedUp(b, g, aim))
+        strike(b, aim, powerFor(distance(b, t) + (t === g ? 0.81 : 0)))
+        run(f, [b])
       }
       assert.equal(b.next, f.goals.length)
-    } finally {
-      Math.random = random
-    }
-  })
-}
+      assert.ok(b.shots < f.par)
+    })
+    test(label + ' CPU completes from blue start', () => {
+      const a = newBall(f.start),
+        b = newBall({ x: a.x + 0.52, z: a.z + 0.35 })
+      const random = Math.random
+      let seed = 19
+      Math.random = () => (seed = Math.imul(48271, seed) >>> 0) / 4294967296
+      try {
+        while (b.shots < 28 && b.next < f.goals.length) {
+          let { aim, power } = computer(f, [a, b])
+          strike(b, aim, power)
+          run(f, [a, b])
+        }
+        assert.equal(b.next, f.goals.length)
+      } finally {
+        Math.random = random
+      }
+    })
+  }
 
 function close(a, b, tolerance = 1e-8) {
   assert.ok(Math.abs(a - b) <= tolerance, a + ' does not match ' + b)
