@@ -4,11 +4,170 @@ import { V, mesh, group, box, rod, batch } from './models.js'
 import { HALF, POST, PEG } from './physics.js'
 import { roundel } from './markings.js'
 
-// Keep each finish to a single draw even with loose collars and trim.
+// A lathe profile describes the shoulders, the feet and the rings pressed
+// into each casting. Per-ring colour puts occlusion into very narrow grooves
+// that would shimmer at mobile shadow-map resolution.
+function turn(profile, segments = 20) {
+  const points = profile.map(([r, y]) => new T.Vector2(r, y))
+  const part = new T.LatheGeometry(points, segments)
+  const colors = new T.Float32BufferAttribute(part.attributes.position.count * 3, 3)
+  const paint = profile.map(([, , hex = 0xffffff]) => new T.Color(hex))
+  for (let i = 0; i < colors.count; i++) {
+    const c = paint[i % paint.length]
+    colors.setXYZ(i, c.r, c.g, c.b)
+  }
+  return part.setAttribute('color', colors)
+}
+
 function join(parent, parts, material) {
   const geometry = mergeGeometries(parts)
   for (const part of parts) part.dispose()
   return mesh(parent, geometry, material)
+}
+
+const gold = 0xf5ba57,
+  bright = 0xffe69a,
+  bronze = 0x925016,
+  blue = 0x19344b,
+  ivory = 0xfffef7
+
+// Recessed porcelain medallion. Paint the reflected sky onto the glaze so
+// the number stays legible even when viewed into a low sun.
+function medallion(parent, number, height, radius) {
+  const image = roundel(number)
+  const c = image.getContext('2d')
+  const light = c.createLinearGradient(50,0,100,192)
+  light.addColorStop(0, '#779bdc6a')
+  light.addColorStop(.4, '#77affa18')
+  light.addColorStop(.48, '#67101004')
+  light.addColorStop(1, '#09081a46')
+  c.fillStyle = light
+  c.fillRect(0,0,192,192)
+  const badge = new T.CanvasTexture(image)
+  badge.colorSpace = T.SRGBColorSpace
+  const face = join(
+    parent,
+    [-1, 1].map((sign) =>
+      new T.CircleGeometry(radius, 48)
+        .rotateY(sign < 0 ? Math.PI : 0)
+        .translate(0, height, sign * .049),
+    ),
+    new T.MeshBasicMaterial({ map: badge }),
+  )
+  face.castShadow = false
+}
+
+// The player can come close enough to look up and through the arch.
+// Build the two uprights and all of the trim as one vertex-coloured mesh.
+function wicket(g, id, half, metal) {
+  const height = 0.67,
+    bend = Math.min(half * .31, POST * 1.62),
+    shoulder = half - bend,
+    radius = Math.min(.075, half * .44)
+  const parts = []
+  for (const sign of [-1,1]) {
+    const x = sign * half
+    parts.push(turn([
+      [POST + .01, .000, 0x0c1b20],
+      [POST + .009, .021, blue],
+      [POST + .009, .026, 0x456072],
+      [POST + .009, .027, bronze],
+      [POST + .01,  .031, bright],
+      [POST + .009, .036, gold],
+      [POST + .003, .039, bronze],
+      [POST + .001, .041, 0x975c29],
+      [POST, .042, 0xb8b698],
+      [POST, .072, 0xe1dfcc],
+      [POST, .14, ivory],
+      [POST, height - bend, ivory],
+    ]).translate(x,0,0))
+
+    const elbow = new T.TorusGeometry(bend,POST,20,9,Math.PI/2)
+    const white = new Float32Array(elbow.attributes.position.count * 3).fill(1)
+    elbow.setAttribute('color',new T.BufferAttribute(white,3))
+    if (sign < 0) elbow.rotateZ(Math.PI/2)
+    parts.push(elbow.translate(sign*shoulder,height-bend,0))
+
+    const position = (dx) => shoulder - dx
+    parts.push(turn([
+      [POST,position(.039),bronze],
+      [POST+.006,position(.037),gold],
+      [POST+.008,position(.033),bright],
+      [POST+.008,position(.026),gold],
+      [POST+.008,position(.024),bronze],
+      [POST+.007,position(.021),bronze],
+      [POST+.007,position(.020),bright],
+      [POST+.007,position(.017),gold],
+      [POST+.002,position(.014),0xc5b896],
+      [POST,position(.011),ivory],
+      [POST,shoulder,ivory]
+    ]).rotateZ(-sign*Math.PI/2).translate(0,height,0))
+  }
+  const bezel = [
+    [radius+.009, .040, bronze],
+    [radius+.009, .045, gold],
+    [radius+.008, .049, bright],
+    [radius+.006, .051, gold],
+    [radius+.003, .051, bright],
+    [radius-.001, .048, bronze],
+  ]
+  parts.push(turn([
+    ...bezel.slice().reverse().map(([r,z,color])=>[r,-z,color]),
+    ...bezel
+  ],48).rotateX(Math.PI/2).translate(0,height,0))
+  join(g,parts,metal)
+  medallion(g, id + 1, height, radius)
+  const length = shoulder - .033
+  const ring = [
+    [POST + .005, radius * .86, 0xaf9590],
+    [POST + .005, Math.max(radius*.86,Math.min(radius*1.32, length*.88))],
+    [POST + .005, length, 0xe4cebd],
+  ]
+  const crown = turn([
+    ...ring.slice().reverse().map(([r,x,color])=>[r,-x,color]),
+    ...ring
+  ],28).rotateZ(Math.PI/2)
+  return mesh(g,crown,new T.MeshPhongMaterial({
+    vertexColors:true,color:0xd20b24,shininess:85,specular:0xcdafa2
+  }),0,height,0)
+}
+
+function finishPeg(g, metal) {
+  const profile = [
+    [PEG + .01, 0, 0x1b3031],
+    [PEG + .01, .056, blue],
+    [PEG + .01, .058, bronze],
+    [PEG + .009, .071, gold],
+    [PEG, .074, bright],
+    [PEG, .075, 0xd8cfaf],
+  ]
+  for (const [i,col] of [0xb61727,0xffc627,0x113d88,0xb61727].entries()) {
+    const y = .18 + .20 * i
+    profile.push(
+      [PEG, y - .055, ivory],
+      [PEG, y - .054, col],
+      [PEG, y + .054, col],
+      [PEG, y + .055, ivory]
+    )
+  }
+  profile.push(
+    [PEG,.912,ivory],
+    [PEG+.006,.918,bronze],
+    [PEG+.006,.93,bright],
+    [PEG+.005,.944,gold],
+    [PEG,.946,bronze],
+    [PEG,.97,blue],
+    [PEG+.006,.984,gold],
+    [PEG+.006,1.01,bright],
+    [0,1.01,gold]
+  )
+  return join(g,[
+    turn(profile,32),
+    turn(Array.from({length:17},(_,i)=>{
+      const a = Math.PI * i / 16
+      return [.084*Math.sin(a),1.044-.084*Math.cos(a),i<5?bronze:gold]
+    }),28)
+  ],metal)
 }
 
 export function court(scene, goals, softShadow) {
@@ -24,123 +183,19 @@ export function court(scene, goals, softShadow) {
     }
   }
   batch(boundary)
-  const enamel = new T.MeshPhongMaterial({
-    color: 0xfffdf3,
-    specular: 0xb0b0a9,
-    emissive: 0x393637,
-    shininess: 60,
+
+  const metal = new T.MeshPhongMaterial({
+    vertexColors:true,
+    specular:0xa8a19a,
+    emissive:0x151419,
+    shininess:68,
   })
-  const brass = new T.MeshPhongMaterial({
-    color: 0xe6a641,
-    specular: 0xffd795,
-    shininess: 27,
-  })
-  const dark = new T.MeshPhongMaterial({ color: 0x273047, shininess: 45 })
-  const tube = (x, y, z, h, r, top = r) =>
-    new T.CylinderGeometry(top, r, h, 24).translate(x, y, z)
   return goals.map(({ x, z, angle, peg }, id) => {
     const g = group(scene, x, 0, z)
     g.rotation.y = -angle
-    const foot = (side) => {
-      const size = peg ? 0.45 : 0.26
+    const size = peg ? 0.45 : 0.26
+    for(const side of peg ? [0] : [-1,1])
       softShadow(g, size, size, 0.9).position.set(side * HALF, 0.003, 0)
-    }
-    if (peg) {
-      foot(0)
-      rod(g, enamel, V(), V(0, 1, 0), PEG, PEG, 32)
-      for (const [i, col] of [
-        0xb61727, 0xffb519, 0x113d88, 0xb61727,
-      ].entries()) {
-        const y = 0.18 + 0.2 * i
-        mesh(g, tube(0, y, 0, 0.108, PEG + 0.001), col)
-      }
-      join(
-        g,
-        [
-          tube(0, 0.038, 0, 0.076, 0.079),
-          tube(0, 0.94, 0, 0.046, 0.074),
-          new T.SphereGeometry(0.055, 24, 16).translate(0, 1.1, 0),
-        ],
-        brass,
-      )
-      return mesh(g, new T.SphereGeometry(0.094, 28, 20), enamel, 0, 1, 0)
-    }
-    const height = 0.65,
-      bend = 0.114
-    const metal = [],
-      trim = [],
-      sockets = []
-    for (const sign of [-1, 1]) {
-      foot(sign)
-      const x = sign * HALF
-      const curve = new T.CurvePath()
-      curve.add(new T.LineCurve3(V(x, 0, 0), V(x, height - bend, 0)))
-      curve.add(
-        new T.QuadraticBezierCurve3(
-          V(x, height - bend, 0),
-          V(x, height, 0),
-          V(x - sign * bend, height, 0),
-        ),
-      )
-      curve.add(
-        new T.LineCurve3(
-          V(x - sign * bend, height, 0),
-          V(sign * 0.16, height, 0),
-        ),
-      )
-      metal.push(new T.TubeGeometry(curve, 66, POST, 20, false))
-      sockets.push(
-        tube(x, 0.032, 0, 0.064, 0.044, 0.04),
-        tube(x, 0.098, 0, 0.008, POST + 0.001),
-      )
-      trim.push(
-        tube(x, 0.064, 0, 0.017, 0.044),
-        tube(x, 0.084, 0, 0.007, 0.037),
-      )
-      for (const pos of [0.164, 0.187]) {
-        trim.push(
-          new T.CylinderGeometry(
-            POST + 0.006,
-            POST + 0.006,
-            pos < 0.17 ? 0.018 : 0.006,
-            24,
-          )
-            .rotateZ(Math.PI / 2)
-            .translate(sign * pos, height, 0),
-        )
-      }
-    }
-    join(g, metal, enamel)
-    join(g, sockets, dark)
-    trim.push(
-      new T.CylinderGeometry(0.079, 0.079, 0.091, 48)
-        .rotateX(Math.PI / 2)
-        .translate(0, height, 0),
-    )
-    join(g, trim, brass)
-    const badge = new T.CanvasTexture(roundel(id + 1))
-    badge.colorSpace = T.SRGBColorSpace
-    join(
-      g,
-      [-1, 1].map((sign) =>
-        new T.CircleGeometry(0.0715, 48)
-          .rotateY(sign < 0 ? Math.PI : 0)
-          .translate(0, height, sign * 0.046),
-      ),
-      new T.MeshBasicMaterial({ map: badge }),
-    )
-    return rod(
-      g,
-      new T.MeshPhongMaterial({
-        color: 0xd20b24,
-        shininess: 48,
-        specular: 0xc9aca1,
-      }),
-      V(-0.163, height, 0),
-      V(0.163, height, 0),
-      POST + 0.0035,
-      POST + 0.0035,
-      28,
-    )
+    return peg ? finishPeg(g,metal) : wicket(g,id,HALF,metal)
   })
 }
