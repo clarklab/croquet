@@ -1,4 +1,4 @@
-import { clamp, wrap } from './physics.js'
+import { HALF, clamp, wrap } from './physics.js'
 
 function smooth(t) {
   t = clamp(t, 0, 1)
@@ -89,13 +89,14 @@ export function visibility(goal, camera, ball) {
     gz = goal.z - ball.z
   const t = (gx * dx + gz * dz) / (dx * dx + dz * dz)
   const side = Math.abs(gx * dz - gz * dx) / Math.hypot(dx, dz)
-  const near = 1 - smooth((side - (goal.peg ? 0.1 : 0.32)) / 0.22)
+  const near =
+    1 - smooth((side - (goal.peg ? 0.1 : (goal.half ?? HALF) + 0.01)) / 0.22)
   const between = smooth((t - 0.03) * 8) * (1 - smooth((t - 0.88) * 8))
   // Keep the open arch around the rolling ball as the lens passes through.
   // A peg or an oblique upright can occlude the ball even at lawn height.
   if (!goal.peg && camera.chase > 0.35) {
     const face = Math.abs(Math.cos(camera.heading - goal.angle))
-    const clear = 1 - smooth((side + 0.12 - face * 0.31) / 0.095)
+    const clear = 1 - smooth((side + 0.12 - face * (goal.half ?? HALF)) / 0.095)
     return (
       1 -
       0.96 * between * near * (1 - clear * smooth((camera.chase - 0.35) / 0.45))

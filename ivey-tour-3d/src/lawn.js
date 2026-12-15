@@ -177,7 +177,9 @@ export function lawnView(canvas, field, balls, champion) {
           oval(project(obj, 1), width * 1.43, width * 1.43, '#edb65a')
         } else {
           const post = (x) => move(obj, obj.angle + Math.PI / 2, x)
-          const edges = [-1, 1].map((sign) => post(sign * HALF))
+          const half = obj.half ?? HALF,
+            bend = Math.min(half * 0.31, POST * 1.62)
+          const edges = [-1, 1].map((sign) => post(sign * half))
           for (const side of edges) {
             const base = project(side)
             oval(base, 1.45 * width, 0.4 * width, '#051b1175')
@@ -194,8 +196,8 @@ export function lawnView(canvas, field, balls, champion) {
               const angle = ((sign === -1 ? j : 12 - j) * Math.PI) / 24
               rails.push(
                 project(
-                  post(sign * (HALF - 0.105 + 0.105 * Math.cos(angle))),
-                  0.545 + 0.105 * Math.sin(angle),
+                  post(sign * (half - bend + bend * Math.cos(angle))),
+                  0.65 - bend + bend * Math.sin(angle),
                 ),
               )
             }
@@ -211,7 +213,7 @@ export function lawnView(canvas, field, balls, champion) {
             '#fff9ee',
             width * 0.51,
           )
-          const top = (x) => project(post(x), 0.65)
+          const top = (x) => project(post((x * half) / HALF), 0.65)
           const crown = c.createLinearGradient(
             0,
             top(0).y - width * 0.55,
@@ -235,7 +237,7 @@ export function lawnView(canvas, field, balls, champion) {
               '#ffe3a2',
               width * 1.15,
             )
-            const side = post(sign * HALF)
+            const side = post(sign * half)
             const base = project(side)
             const size = base.k * POST * 2
             const tube = c.createLinearGradient(
@@ -272,7 +274,7 @@ export function lawnView(canvas, field, balls, champion) {
           }
           c.lineCap = 'round'
           const mid = top(0),
-            radius = mid.k * 0.077
+            radius = mid.k * Math.min(0.075, half * 0.26)
           c.save()
           c.translate(mid.x, mid.y)
           c.scale(

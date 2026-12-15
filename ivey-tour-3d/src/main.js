@@ -24,9 +24,14 @@ import {
 const popup = $('popup'),
   home = $('home'),
   game = $('game')
-const best = audio.read('records-v1', {}),
+const books = ['records-v1', 'precision-v1'].map((key) => ({
+    key,
+    scores: audio.read(key, {}),
+  })),
   modes = ['Solo', 'Vs CPU', '2 Players']
-let course = 0,
+let precision = audio.read('precision', false) === true,
+  best = books[+precision].scores,
+  course = 0,
   mode = 0,
   view,
   state,
@@ -73,10 +78,10 @@ function soundIcon() {
     : 'Enable sound'
 }
 soundIcon()
-showTitle(cups() === 3)
+showTitle(unlocked())
 function modal(id, title, html, closable = true) {
   audio.roll(0)
-  screen = id
+  popup.dataset.screen = screen = id
   hold = drag = null
   popup.innerHTML =
     '<header><h2 id="heading">' +
@@ -130,7 +135,7 @@ function courseList(records) {
           i +
           '" aria-pressed="' +
           (!records && course === i) +
-          '"><canvas width="104" height="112"></canvas><span><b>' +
+          '"><span><b>' +
           c.name +
           '</b><small>' +
           (records
@@ -152,6 +157,9 @@ function courseList(records) {
     '</div>'
   )
 }
+function unlocked() {
+  return books.some(({ scores }) => courses.every((c, i) => scores[i] <= c.par))
+}
 function cups() {
   return courses.filter((c, i) => best[i] <= c.par).length
 }
@@ -168,12 +176,17 @@ function progress() {
     '</div>'
   )
 }
+function rules() {
+  return `<div class="rules" role="group" aria-label="Hoop width">
+  <button aria-pressed="${!precision}" data-action="club"><i></i>Club <small>Wide hoops</small></button>
+  <button aria-pressed="${precision}" data-action="precision"><i></i>Precision <small>Narrow hoops</small></button></div>`
+}
 function menus(records = false) {
   modal(
     records ? 'records' : 'play',
-    records ? 'Solo records' : 'Play game',
+    records ? 'Solo records' : 'Set up round',
     records
-      ? progress() + courseList(true) + btn('Back', 'back')
+      ? rules() + progress() + courseList(true) + btn('Back', 'back')
       : '<div class="modes">' +
           modes
             .map(
@@ -195,9 +208,9 @@ function menus(records = false) {
           ][mode] +
           '</p>' +
           courseList(false) +
+          rules() +
           btn('Start round', 'start', 'play', true),
   )
-  popup.querySelectorAll('canvas').forEach((c, i) => map(c, field(i)))
 }
 function help() {
   modal(
@@ -220,6 +233,7 @@ function pause() {
       arena.name +
       ' · ' +
       modes[mode] +
+      (precision ? ' · Precision' : ' · Club') +
       '</p>' +
       btn('Resume', 'back', 'play', true) +
       btn(
@@ -251,7 +265,7 @@ function menu() {
   game.hidden = true
   home.hidden = false
   audio.ambience(false)
-  showTitle(cups() === 3)
+  showTitle(unlocked())
 }
 function finish(winner) {
   state.phase = 'end'
@@ -260,7 +274,7 @@ function finish(winner) {
   const record = !mode && (!best[course] || n < best[course])
   if (record) {
     best[course] = n
-    audio.write('records-v1', best)
+    audio.write(books[+precision].key, best)
   }
   const won = prior < 3 && cups() === 3
   const label = won
@@ -322,7 +336,7 @@ async function start() {
   try {
     view?.dispose()
     view = null
-    arena = field(course)
+    arena = field(course, precision)
     balls = [newBall(arena.start)]
     if (mode)
       balls.push(
@@ -336,7 +350,7 @@ async function start() {
       !introduced.has(course) &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches
     state = { time: 0, turn: 0, usedBonus: false, introTime: intro ? 0 : 3 }
-    view = await showRound(arena, balls, cups() === 3)
+    view = await showRound(arena, balls, unlocked())
     introduced.add(course)
     if (view.lite || !intro) skipIntro()
     else {
@@ -348,7 +362,7 @@ async function start() {
     game.hidden = false
     resetShot(true)
     carry = 0
-    audio.ambience(true)
+    audio.ambience(true, course)
     close()
     request = requestAnimationFrame(frame)
   } catch (e) {
@@ -356,7 +370,7 @@ async function start() {
     state = null
     home.hidden = false
     game.hidden = true
-    showTitle(cups() === 3)
+    showTitle(unlocked())
     modal(
       'error',
       'Couldn’t start',
@@ -373,7 +387,7 @@ document.addEventListener('click', (e) => {
   const a = button.dataset.action
   if (['left', 'right', 'swing'].includes(a)) {
     if (e.detail === 0 && ready() && a !== 'swing')
-      state.aim += a === 'left' ? -0.009 : 0.009
+      state.aim += (a === 'left' ? -1 : 1) * aimStep()
     return
   }
   audio.start()
@@ -390,6 +404,13 @@ document.addEventListener('click', (e) => {
     return
   }
   switch (a) {
+    case 'precision':
+    case 'club':
+      precision = a === 'precision'
+      best = books[+precision].scores
+      audio.write('precision', precision)
+      menus(screen === 'records')
+      break
     case 'play':
       menus()
       break
@@ -493,6 +514,7 @@ function updateStats() {
   $('stats').innerHTML =
     '<small>' +
     arena.name +
+    (precision ? ' · PRO' : '') +
     ' &nbsp; / &nbsp; PAR ' +
     arena.par +
     '</small><i style="background:' +
@@ -604,6 +626,7 @@ function animate(delta) {
       s.phaseTime = 0
     }
   } else if (s.phase === 'hit') {
+    if (s.phaseTime === delta) audio.effect('swing', s.power)
     // Accelerate through the bottom of the arc, with contact at swing zero.
     const t = clamp(s.phaseTime / (0.18 + s.power * 0.042), 0, 1)
     s.swing = (0.14 + s.power * 0.73) * Math.cos((t * Math.PI) / 2)
@@ -722,10 +745,11 @@ function frame(now) {
   swingButton.classList.toggle('pressed', charging)
   for (const el of $('controls').children) el.disabled = cpu() || roll
 }
+const aimStep = () => (precision ? 0.003 : 0.009)
 function arrow(dir) {
   if (!ready()) return
   hold = { dir, start: state.time }
-  state.aim += dir * 0.009
+  state.aim += dir * aimStep()
 }
 $('surface').addEventListener('pointerdown', (e) => {
   if (!e.isPrimary || !ready()) return
@@ -735,7 +759,9 @@ $('surface').addEventListener('pointerdown', (e) => {
 $('surface').addEventListener('pointermove', (e) => {
   if (!drag || !ready() || !e.isPrimary) return
   state.aim =
-    drag.aim + ((e.clientX - drag.x) * 1.13) / Math.min(670, innerWidth)
+    drag.aim +
+    ((e.clientX - drag.x) * (precision ? 0.69 : 1.13)) /
+      Math.min(670, innerWidth)
 })
 $('controls').addEventListener('pointerdown', (e) => {
   if (!ready() || !e.isPrimary) return

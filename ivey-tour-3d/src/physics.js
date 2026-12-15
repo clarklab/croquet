@@ -53,22 +53,30 @@ export const courses = [
     ],
   },
 ]
-export function field(index) {
+export function field(index, precision = false) {
   let c = courses[index],
     start = { x: c.start[0], z: c.start[1] },
     last = start
   let posts = []
   let goals = c.path.map(([x, z], i) => {
-    const g = { x, z, peg: i === c.path.length - 1 }
+    const g = {
+      x,
+      z,
+      half: precision ? 0.162 : HALF,
+      peg: i === c.path.length - 1,
+    }
     g.angle = direction(last, g)
     if (g.peg) posts.push({ ...g, r: PEG })
     else
       for (const side of [-1, 1])
-        posts.push({ ...move(g, g.angle + Math.PI / 2, side * HALF), r: POST })
+        posts.push({
+          ...move(g, g.angle + Math.PI / 2, side * g.half),
+          r: POST,
+        })
     last = g
     return g
   })
-  return { ...c, start, goals, posts, index }
+  return { ...c, start, goals, posts, index, precision }
 }
 // sx and sz are the surface speeds produced by forward spin (R * omega)
 // in lawn coordinates. In pure rolling these match the centre's velocity.
@@ -209,7 +217,7 @@ export function inHoop(b, g) {
     c = Math.cos(g.angle)
   return (
     Math.abs(x * s - z * c) < R &&
-    Math.abs(x * c + z * s) <= HALF - R - POST + 1e-6
+    Math.abs(x * c + z * s) <= (g.half ?? HALF) - R - POST + 1e-6
   )
 }
 function exitAngle(b, g) {
@@ -223,7 +231,7 @@ export function linedUp(b, g, a) {
   if (Math.cos(da) < 0) return false
   const width = g.peg
     ? R + PEG
-    : HALF * Math.abs(Math.cos(g.angle - a)) - R - POST
+    : (g.half ?? HALF) * Math.abs(Math.cos(g.angle - a)) - R - POST
   return Math.abs(d * Math.sin(da)) < width
 }
 // At a narrow angle, set up a second shot on the nearer open face.
@@ -360,7 +368,8 @@ function advance(b, path, t, goals, events) {
   } else if ((prev <= 0 && now > 0) || (prev >= 0 && now < 0)) {
     const f = prev / (prev - now)
     const cross = (x - g.x + (b.x - x) * f) * c + (z - g.z + (b.z - z) * f) * s
-    if (Math.abs(cross) <= HALF - R - POST + 1e-6) b.crossing = Math.sign(now)
+    if (Math.abs(cross) <= (g.half ?? HALF) - R - POST + 1e-6)
+      b.crossing = Math.sign(now)
   }
   if (b.crossing * now >= R) {
     b.next++
@@ -413,7 +422,9 @@ export function computer(field, balls) {
       result = { aim, power }
     }
   }
-  result.aim += (Math.random() - 0.5) * 0.084
+  // In Precision a five-metre approach has only 38 mm to spare on each side.
+  const spread = field.precision && !g.peg ? Math.min(0.084, 0.106 / d) : 0.084
+  result.aim += (Math.random() - 0.5) * spread
   result.power = clamp(result.power + (Math.random() - 0.5) * 0.09, 0.08, 1)
   return result
 }

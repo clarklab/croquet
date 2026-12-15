@@ -238,3 +238,29 @@ test('the trailing edge must clear the hoop, including across two shots', () => 
     assert.equal(b.next, 1)
   }
 })
+
+test('precision posts, clearance and scoring agree on every lawn', () => {
+  for (let i = 0; i < 3; i++) {
+    const f = field(i, true)
+    for (const [n, g] of f.goals.slice(0, -1).entries()) {
+      assert.ok(Math.abs(distance(g, f.posts[2 * n]) - g.half) < 1e-8)
+      assert.ok(Math.abs(g.half - POST - R - 0.038) < 1e-8)
+    }
+    const ball = newBall(f.start),
+      goal = f.goals[0],
+      aim = direction(ball, goal)
+    assert.ok(linedUp(ball, goal, aim))
+    strike(ball, aim, powerFor(distance(ball, goal) + 0.35))
+    assert.deepEqual(run(f, [ball]), ['hoop'])
+  }
+})
+test('an off-centre club shot clips a precision hoop', () => {
+  for (const precision of [false, true]) {
+    const f = field(0, precision),
+      b = newBall(f.start)
+    b.x += 0.07
+    assert.equal(linedUp(b, f.goals[0], 0), !precision)
+    strike(b, 0, powerFor(6))
+    assert.equal(run(f, [b])[0], precision ? 'post' : 'hoop')
+  }
+})

@@ -135,7 +135,10 @@ button:disabled {
   border-radius: 5px;
   padding: 0 16px;
   min-height: 49px;
-  font: italic 800 23px 'Barlow Condensed';
+  font:
+    italic 800 23px 'Barlow Condensed',
+    Barlow,
+    sans-serif;
   letter-spacing: 0.035em;
   text-transform: uppercase;
   text-shadow: 0 2px 0 #030b22;
@@ -294,7 +297,10 @@ header {
 }
 h2,
 #toast {
-  font: italic 800 32px 'Barlow Condensed';
+  font:
+    italic 800 32px 'Barlow Condensed',
+    Barlow,
+    sans-serif;
   text-transform: uppercase;
   text-shadow: 0 3px #01081c;
   color: var(--gold);
@@ -318,7 +324,10 @@ h2,
 }
 .content strong,
 .labels {
-  font: 400 14px 'Russo One';
+  font:
+    400 14px 'Russo One',
+    Barlow,
+    sans-serif;
   color: var(--gold);
   text-transform: uppercase;
   letter-spacing: 0.045em;
@@ -333,7 +342,10 @@ h2,
   flex: 1;
   background: #04132c;
   height: 48px;
-  font: italic 800 18px 'Barlow Condensed';
+  font:
+    italic 800 18px 'Barlow Condensed',
+    Barlow,
+    sans-serif;
   text-transform: uppercase;
 }
 .mode + .mode {
@@ -353,7 +365,7 @@ h2,
   display: flex;
   gap: 14px;
   align-items: center;
-  padding: 13px 12px;
+  padding: 12px 16px;
   text-align: left;
   font-size: 18px;
   background: #0a2349;
@@ -361,7 +373,10 @@ h2,
   border-radius: 5px;
 }
 .row b {
-  font: italic 800 24px 'Barlow Condensed';
+  font:
+    italic 800 24px 'Barlow Condensed',
+    Barlow,
+    sans-serif;
   text-transform: uppercase;
   display: block;
 }
@@ -374,11 +389,6 @@ h2,
   margin-left: auto;
   font-size: 24px;
   color: var(--gold);
-}
-.row canvas {
-  width: 52px;
-  height: 56px;
-  border-radius: 4px;
 }
 .medal {
   margin: auto;
@@ -393,7 +403,10 @@ h2,
 }
 .result b {
   display: block;
-  font: 30px 'Russo One';
+  font:
+    30px 'Russo One',
+    Barlow,
+    sans-serif;
   color: var(--gold);
 }
 .center {
@@ -421,12 +434,18 @@ h2,
   left: max(24px, env(safe-area-inset-left));
   border-radius: 7px;
   padding: 9px 17px;
-  font: italic 800 24px 'Barlow Condensed';
+  font:
+    italic 800 24px 'Barlow Condensed',
+    Barlow,
+    sans-serif;
   text-transform: uppercase;
 }
 #stats small {
   display: block;
-  font: 13px 'Russo One';
+  font:
+    13px 'Russo One',
+    Barlow,
+    sans-serif;
   color: #ffde39;
   letter-spacing: 0.04em;
 }
@@ -488,7 +507,10 @@ h2,
 #target {
   position: absolute;
   transform: translate(-50%, -100%);
-  font: italic 800 21px 'Barlow Condensed';
+  font:
+    italic 800 21px 'Barlow Condensed',
+    Barlow,
+    sans-serif;
   text-transform: uppercase;
   border: 2px solid white;
   padding: 4px 11px;
@@ -765,7 +787,10 @@ h2,
   display: flex;
   align-items: center;
   gap: 9px;
-  font: italic 800 22px 'Barlow Condensed';
+  font:
+    italic 800 22px 'Barlow Condensed',
+    Barlow,
+    sans-serif;
   color: var(--gold);
   text-transform: uppercase;
   margin-bottom: 5px;
@@ -796,14 +821,20 @@ h2,
   padding: 0.2em 1em 0.3em 0.58em;
   text-align: left;
   transform: skew(-9deg);
-  font: italic 800 clamp(30px, 5.3vh, 64px) 'Barlow Condensed';
+  font:
+    italic 800 clamp(30px, 5.3vh, 64px) 'Barlow Condensed',
+    Barlow,
+    sans-serif;
   text-transform: uppercase;
   text-shadow: 0 2px #001;
 }
 #venue {
   display: block;
   color: #ffda35;
-  font: 400 0.39em 'Russo One';
+  font:
+    400 0.39em 'Russo One',
+    Barlow,
+    sans-serif;
   letter-spacing: 0.04em;
 }
 
@@ -820,7 +851,10 @@ h2,
   display: flex;
   padding: 8px 0;
   white-space: nowrap;
-  font: italic 800 clamp(19px, 2.8dvh, 30px) 'Barlow Condensed';
+  font:
+    italic 800 clamp(19px, 2.8dvh, 30px) 'Barlow Condensed',
+    Barlow,
+    sans-serif;
 }
 #telemetry span {
   min-width: 5.4em;
@@ -833,7 +867,10 @@ h2,
 #travel::before,
 #speed::before {
   display: block;
-  font: 400 10px 'Russo One';
+  font:
+    400 10px 'Russo One',
+    Barlow,
+    sans-serif;
   color: #c6d9ed;
   letter-spacing: 0.11em;
   margin-bottom: 2px;
@@ -897,5 +934,184 @@ h2,
   }
   #telemetry {
     bottom: 10px;
+  }
+}
+
+/* The course picker uses the same panoramas as the playing surfaces. */
+dialog[data-screen='play'],
+dialog[data-screen='records'] {
+  background: linear-gradient(155deg, #12375d, #071933 54%, #051326);
+  border: 1px solid #adc8df91;
+  box-shadow: 0 22px 55px #030b1ca8;
+  width: min(484px, 94vw);
+}
+dialog:is([data-screen='play'], [data-screen='records']) .content {
+  gap: 13px;
+  padding: 15px 17px 21px;
+}
+dialog:is([data-screen='play'], [data-screen='records']) header {
+  border-bottom: 1px solid #85b5df5c;
+  background: linear-gradient(110deg, #112b52, #05122a);
+  padding: 4px 8px 4px 18px;
+}
+dialog[data-screen='play'] p {
+  font-size: 15px;
+  color: #e6f3ff;
+  text-align: center;
+}
+.row {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: clamp(76px, 11.9dvh, 108px);
+  border-color: #95bce470;
+  background: #05162d;
+}
+.row::before,
+.row::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.row::before {
+  background: center 59% / cover no-repeat;
+  transition: transform 0.3s;
+}
+.row::after {
+  background: linear-gradient(
+    90deg,
+    #041327f7,
+    #061833ce 30%,
+    #07142724 77%,
+    #0110298c
+  );
+}
+.row[data-action='course0']::before {
+  background-image: url(/manor.webp);
+}
+.row[data-action='course1']::before {
+  background-image: url(/amber.webp);
+}
+.row[data-action='course2']::before {
+  background-image: url(/bay.webp);
+}
+.row:is(:hover, [aria-pressed='true'])::before {
+  transform: scale(1.045);
+}
+.row[aria-pressed='true'] {
+  border-color: #ffe063;
+  box-shadow: inset 4px 0 #ffda2a;
+}
+.row span {
+  text-shadow: 0 2px 4px #021124;
+}
+.row b {
+  font-size: clamp(21px, 3.6dvh, 30px);
+}
+.row svg {
+  padding: 4px;
+  border-radius: 50%;
+  background: #061633bf;
+  font-size: 27px;
+}
+.row[aria-pressed='true'] svg {
+  background: #ffda2a;
+  color: #05162d;
+}
+.row small {
+  font-size: 14px;
+  color: white;
+  letter-spacing: 0.025em;
+}
+.rules {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.rules button {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  align-items: center;
+  column-gap: 10px;
+  text-align: left;
+  padding: 8px 12px;
+  background: #0c2746;
+  border: 1px solid #7091ac9e;
+  border-radius: 5px;
+  font:
+    italic 800 19px 'Barlow Condensed',
+    Barlow,
+    sans-serif;
+  text-transform: uppercase;
+}
+.rules small {
+  font:
+    600 13px Barlow,
+    sans-serif;
+  text-transform: none;
+  color: #c8dbef;
+}
+.rules i {
+  display: block;
+  grid-row: span 2;
+  justify-self: center;
+  width: 24px;
+  height: 25px;
+  border: 3px solid currentColor;
+  border-bottom: 0;
+  border-radius: 5px 5px 0 0;
+}
+.rules button + button i {
+  width: 14px;
+}
+.rules button[aria-pressed='true'] {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: #163353;
+}
+.mode[aria-pressed='true'] {
+  background: #204777;
+}
+@media (max-height: 700px), (max-width: 360px) {
+  dialog:is([data-screen='play'], [data-screen='records']) .content {
+    gap: 9px;
+    padding: 10px 10px 16px;
+  }
+  .rules button {
+    padding: 6px;
+    column-gap: 6px;
+    font-size: 17px;
+  }
+  .row {
+    min-height: 68px;
+    padding: 7px 12px;
+  }
+  .mode {
+    height: 42px;
+    font-size: 16px;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) and (min-width: 600px) {
+  dialog[data-screen='play'] {
+    width: min(94vw, 800px);
+    max-height: 96dvh;
+  }
+  dialog[data-screen='play'] .content {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 7px 14px;
+  }
+  dialog[data-screen='play'] .list {
+    grid-area: 1 / 2 / span 4;
+  }
+  dialog[data-screen='play'] .row {
+    min-height: clamp(58px, 18dvh, 82px);
+  }
+  dialog[data-screen='play'] header {
+    padding-block: 0;
+  }
+  dialog[data-screen='play'] .rules button {
+    column-gap: 3px;
   }
 }
