@@ -125,16 +125,29 @@ function lawnLight(index) {
   for (let i = 0; i < pattern.length; i++) {
     const x = ((i % size) / size - 0.5) * 36
     const z = (Math.floor(i / size) / size - 0.5) * 36
+    const moist = pixels[i * 4 + 1] / 255 - 0.5
+    const grain = pattern[i]
+    // Interrupt the tree shadows with gaps between clusters of leaves.
     const edge = Math.max(
-      -x - 6.5 + Math.cos(z * 0.6) * 1.75,
-      z - 12 - Math.sin(x * 0.55) * 2.4,
-      -z - 14.3 + Math.sin(x * 0.65) * 1.9,
-      x - 11.5 + Math.cos(z * 0.46) * 1.5,
+      -x - 6.9 + Math.cos(z * 0.62) * 2.45,
+      z - 12.7 - Math.sin(x * 0.55) * 2.25,
+      -z - 13.9 + Math.sin(x * 0.65) * 2.35,
+      x - 10.7 + Math.cos(z * 0.46) * 2,
     )
-    const variation = pattern[i] + pixels[i * 4 + 1] / 255 - 0.5
-    pixels[i * 4] = 255 * (0.48 + Math.min(1, edge * 0.33) + variation * 1.38)
-    pixels[i * 4 + 2] = 255 * (0.5 + pattern[i])
-    pixels[i * 4 + 3] = 255
+    const shade = 0.48 + Math.min(1.3, edge * 0.37) + moist * 1.6 + grain * 1.72
+    pixels[i * 4] = 255 * shade
+    pixels[i * 4 + 2] = 255 * (0.5 + grain)
+
+    // The most recent pass of the mower leaves a stronger sheen. Bake both
+    // directions into the alpha channel so the same mip levels filter the
+    // light and the cut as the camera drops to turf level.
+    const wobble = 0.052 * moist + 0.026 * grain
+    const along = x * 0.902 + z * 0.432
+    const across = z * 0.902 - x * 0.432
+    const pass = (v) => Math.max(-1, Math.min(1, 6.2 * Math.sin(v)))
+    const stripe = pass((along + wobble) * 2.01)
+    const cross = pass((across + wobble) * 2.01)
+    pixels[i * 4 + 3] = 127.5 + 78 * stripe + 46 * cross
   }
   const map = new T.DataTexture(new Uint8Array(pixels.buffer), size, size)
   map.generateMipmaps = true
@@ -165,7 +178,7 @@ function ground(scene, index, turf, mobile) {
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
-      vec3 lightMapSample = texture2D(lawnLight, lawn/36.0+0.5).rgb;
+      vec4 lightMapSample = texture2D(lawnLight, lawn/36.0+0.5);
       vec2 border = abs(lawn) - vec2(9.05,13.05);
       float edge = max(border.x, border.y);
       float fringe = smoothstep(-0.05,0.9,edge);
@@ -178,17 +191,15 @@ function ground(scene, index, turf, mobile) {
       vec3 albedo = mix(diffuseColor.rgb, coarse, .29+.22*fringe);
       float moist = lightMapSample.g-.5;
       float grain = lightMapSample.b-.5;
-      float lay = sin((lawn.x-.19*lawn.y+.067*moist+.03*grain)*2.36);
-      float seam = .29+smoothstep(12.,28.,range);
-      float nap = smoothstep(-seam,seam,lay)-.5;
-      float field = 1.-smoothstep(-.68,-.39,edge);
-      float stripes = nap*field*clamp(cameraPosition.y*.7,.45,1.);
-      albedo *= vec3(.68,.780,1.61) + vec3(.25,.018,-.16)*moist;
-      albedo += vec3(.012,.009,.020);
-      albedo = mix(albedo, vec3(.091,.19,.041),.17*(1.-smoothstep(1.,2.8,range)));
-      albedo *= 1. + moist*.19+grain*.16+stripes*.18;
+      float field = 1.-smoothstep(-.75,-.59,edge);
+      float nap = lightMapSample.a-.5;
+      float stripes = nap*field*mix(.68,1.,smoothstep(.52,1.45,cameraPosition.y));
+      albedo *= vec3(.55,.815,1.82) + vec3(.30,.045,-.29)*moist;
+      albedo += vec3(.012,.013,.024);
+      albedo = mix(albedo, vec3(.089,.187,.050),.10*(1.-smoothstep(1.,2.8,range)));
+      albedo *= 1. + moist*.24+grain*.23+stripes*vec3(.57,.40,.25);
       albedo *= mix(vec3(1.),vec3(.81,.78,.78),fringe);
-      albedo *= mix(vec3(1.),vec3(.31,.53,.84),lightMapSample.r);
+      albedo *= mix(vec3(1.),vec3(.26,.438,.75),lightMapSample.r);
       albedo *= .67+.33*smoothstep(0.,.18,abs(edge));
       albedo *= 1.-.68*smoothstep(3.85,5.56,edge+.54*grain);
       diffuseColor.rgb=albedo;`,
@@ -196,7 +207,7 @@ function ground(scene, index, turf, mobile) {
         .replace(
           '#include <opaque_fragment>',
           `
-        outgoingLight = mix(outgoingLight, vec3(.42,.50,.43),.116*smoothstep(8.,54.,range));
+        outgoingLight = mix(outgoingLight, vec3(.56,.62,.51),.147*smoothstep(6.,48.,range));
         #include <opaque_fragment>`,
         )
   }
@@ -298,7 +309,7 @@ function blades(scene, mobile, light) {
         transformed*=fade*smoothstep(.013,.060,nearest);
         transformed.xz+=base;
         vColor.rgb*=mix(.14,1.,smoothstep(.053,.16,nearest));
-        vColor.rgb*=mix(vec3(1.),vec3(.31,.53,.84),texture2D(lawnLight,base/36.+.5).r);`,
+        vColor.rgb*=mix(vec3(1.),vec3(.26,.438,.75),texture2D(lawnLight,base/36.+.5).r);`,
       )
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_begin>',
