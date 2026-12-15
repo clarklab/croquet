@@ -2,6 +2,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as T from 'three'
 import { V, mesh, group, box, rod, texture, rng, batch } from './models.js'
 import { court } from './court.js'
+import { gallery } from './gallery.js'
 
 const daylight = [
   {
@@ -49,11 +50,18 @@ function horizon(scene, index, front, garden) {
       gardenBase: { value: [0.86, 0.828, 0.851][index] },
       row: { value: index },
       high: { value: new T.Color(index === 2 ? 0x515593 : 0x2682d5) },
+      solar: {
+        value:
+          index === 2
+            ? new T.Vector2(-0.384, 0.119)
+            : new T.Vector2(-0.946, 0.37),
+      },
+      tint: { value: new T.Color([0xffe5b6, 0xffc480, 0xff9453][index]) },
     },
     vertexShader: `varying vec3 world;void main(){world=position;
        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `varying vec3 world;uniform sampler2D front,garden;
-    uniform float center,base,gardenBase,row,blur;uniform vec3 high;
+    uniform float center,base,gardenBase,row,blur;uniform vec3 high,tint;uniform vec2 solar;
     void main(){
       float a=atan(world.x,-world.z)-center;
       float az=atan(sin(a),cos(a));
@@ -61,17 +69,24 @@ function horizon(scene, index, front, garden) {
       float u=az/1.94+.5;
       float v=1.-base+h*1.53;
       v-=.18*smoothstep(.68,1.16,v);
-      vec3 mainColor=texture2D(front,vec2(clamp(u,.002,.998),min(.997,v)),blur).rgb;
+      vec3 mainColor=texture2D(front,vec2(clamp(u,.002,.998),min(.997,v)),blur+.32).rgb;
       float edge=smoothstep(.820,.958,abs(az));
       float theta=mod(az+6.283185,6.283185);
       float travel=(theta-.789)*3./(6.283185-1.578);
       float gu=.025+.95*(1.-abs(mod(travel,2.)-1.));
       float gv=1.-gardenBase+h*1.76;
       gv-=.18*smoothstep(.68,1.16,gv);
-      vec3 sides=texture2D(garden,vec2(gu,(2.-row+clamp(gv,.01,.991))/3.),blur).rgb;
+      vec3 sides=texture2D(garden,vec2(gu,(2.-row+clamp(gv,.01,.991))/3.),blur+.32).rgb;
       mainColor=mix(mainColor,high,smoothstep(.82,.997,v));
       sides=mix(sides,high,smoothstep(.78,.988,gv));
       vec3 sky=mix(mainColor,sides,edge);
+      // Project a warm veil into the sky around each panorama's sun.
+      // The falloff also hides the bright edge of the left-hand treeline.
+      vec2 d = vec2(az,h)-solar;
+      float separation = dot(d,d);
+      float glow = .011/(.067+separation);
+      sky = mix(sky, vec3(.55,.60,.66),.035*(1.-smoothstep(.02,.5,h)));
+      sky += tint*(glow + .0014/(.0032+separation));
       gl_FragColor=vec4(sky,1.);
       #include <colorspace_fragment>
     }`,
@@ -87,7 +102,7 @@ function horizon(scene, index, front, garden) {
 // R holds shade, G holds broad changes in colour and B holds finer variation.
 // Keeping these separate from the repeating grass tile avoids a visible grid.
 function lawnLight(index) {
-  const size = 384
+  const size = 512
   const random = rng(4971 + index)
   const pattern = new Float32Array(size * size)
   function octave(count, gain) {
@@ -112,6 +127,7 @@ function lawnLight(index) {
       }
     }
   }
+  const pass = (v) => Math.max(-1, Math.min(1, 6.2 * Math.sin(v)))
   const pixels = new Uint8ClampedArray(size * size * 4)
   octave(12, 0.78)
   octave(27, 0.45)
@@ -121,7 +137,7 @@ function lawnLight(index) {
   pattern.fill(0)
   octave(54, 0.69)
   octave(142, 0.49)
-  octave(308, 0.47)
+  octave(421, 0.54)
   for (let i = 0; i < pattern.length; i++) {
     const x = ((i % size) / size - 0.5) * 36
     const z = (Math.floor(i / size) / size - 0.5) * 36
@@ -129,12 +145,12 @@ function lawnLight(index) {
     const grain = pattern[i]
     // Interrupt the tree shadows with gaps between clusters of leaves.
     const edge = Math.max(
-      -x - 6.9 + Math.cos(z * 0.62) * 2.45,
-      z - 12.7 - Math.sin(x * 0.55) * 2.25,
+      -x - 6.7 + Math.cos(z * 0.62) * 2.45,
+      z - 13.6 - Math.sin(x * 0.55) * 2.25,
       -z - 13.9 + Math.sin(x * 0.65) * 2.35,
-      x - 10.7 + Math.cos(z * 0.46) * 2,
+      x - 10.8 + Math.cos(z * 0.46) * 2,
     )
-    const shade = 0.48 + Math.min(1.3, edge * 0.37) + moist * 1.6 + grain * 1.72
+    const shade = 0.48 + Math.min(1.3, edge * 0.86) + moist * 1.22 + grain * 2.5
     pixels[i * 4] = 255 * shade
     pixels[i * 4 + 2] = 255 * (0.5 + grain)
 
@@ -144,7 +160,6 @@ function lawnLight(index) {
     const wobble = 0.052 * moist + 0.026 * grain
     const along = x * 0.902 + z * 0.432
     const across = z * 0.902 - x * 0.432
-    const pass = (v) => Math.max(-1, Math.min(1, 6.2 * Math.sin(v)))
     const stripe = pass((along + wobble) * 2.01)
     const cross = pass((across + wobble) * 2.01)
     pixels[i * 4 + 3] = 127.5 + 78 * stripe + 46 * cross
@@ -161,7 +176,7 @@ function ground(scene, index, turf, mobile) {
   turf.wrapS = turf.wrapT = T.RepeatWrapping
   turf.anisotropy = mobile ? 2 : 8
   turf.repeat.set(108, 108)
-  const grass = new T.MeshLambertMaterial({ map: turf })
+  const grass = new T.MeshLambertMaterial({ map: turf, fog: false })
   const light = lawnLight(index)
   grass.addEventListener('dispose', () => light.dispose())
   grass.onBeforeCompile = (shader) => {
@@ -186,18 +201,22 @@ function ground(scene, index, turf, mobile) {
 
       // Bent grass catches the light differently looking along each pass.
       // Widen the transitions in the distance so the cut never shimmers.
-      vec2 bladeUV = mat2(.36,.48,-.48,.36) * vMapUv;
+      vec2 bladeUV = mat2(.205,.273,-.273,.205) * vMapUv;
       vec3 coarse = texture2D(map, bladeUV).rgb;
-      vec3 albedo = mix(diffuseColor.rgb, coarse, .29+.22*fringe);
+      float fieldGrain = .16+.36*smoothstep(1.,8.,range)+.09*fringe;
+      vec3 albedo = mix(diffuseColor.rgb, coarse, fieldGrain);
       float moist = lightMapSample.g-.5;
       float grain = lightMapSample.b-.5;
       float field = 1.-smoothstep(-.75,-.59,edge);
       float nap = lightMapSample.a-.5;
       float stripes = nap*field*mix(.68,1.,smoothstep(.52,1.45,cameraPosition.y));
-      albedo *= vec3(.55,.815,1.82) + vec3(.30,.045,-.29)*moist;
+      albedo *= vec3(.607,.842,1.83) + vec3(.134,.024,-.22)*moist;
       albedo += vec3(.012,.013,.024);
       albedo = mix(albedo, vec3(.089,.187,.050),.10*(1.-smoothstep(1.,2.8,range)));
-      albedo *= 1. + moist*.24+grain*.23+stripes*vec3(.57,.40,.25);
+      // Pale, clipped ends break up the green in the direction of the cut.
+      float dry = smoothstep(.16,.51,grain+moist*.5);
+      albedo += vec3(.023,.012,.002)*dry;
+      albedo *= 1. + moist*.105+grain*.172+stripes*vec3(.58,.43,.28);
       albedo *= mix(vec3(1.),vec3(.81,.78,.78),fringe);
       albedo *= mix(vec3(1.),vec3(.26,.438,.75),lightMapSample.r);
       albedo *= .67+.33*smoothstep(0.,.18,abs(edge));
@@ -218,7 +237,9 @@ function ground(scene, index, turf, mobile) {
 }
 
 export function softShadow(parent, width, depth, opacity = 0.5) {
-  const shape = texture(64, 64, (c) => {
+  let root = parent
+  while (root.parent) root = root.parent
+  const shape = (root.userData.shadowTexture ??= texture(64, 64, (c) => {
     const gradient = c.createRadialGradient(32, 32, 1, 32, 32, 32)
     gradient.addColorStop(0, '#07130fff')
     gradient.addColorStop(0.3, '#08160ddb')
@@ -226,7 +247,7 @@ export function softShadow(parent, width, depth, opacity = 0.5) {
     gradient.addColorStop(1, '#17120000')
     c.fillStyle = gradient
     c.fillRect(0, 0, 64, 64)
-  })
+  }))
   const m = mesh(
     parent,
     new T.PlaneGeometry(width, depth),
@@ -262,19 +283,19 @@ function blades(scene, mobile, light) {
       z = random() * 1.72
     const angle = random() * Math.PI * 2
     for (const sign of [-1, 1]) {
-      const h = 0.006 + random() * 0.01
+      const h = 0.005 + random() * 0.008
       const a = angle + sign * (0.26 + random() * 0.51)
       const dx = Math.sin(a),
         dz = Math.cos(a)
-      const width = 0.00162 + random() * 0.0021
+      const width = 0.00155 + random() * 0.002
       const d = h * (0.2 + random() * 0.54)
       const tone = 0.6 + random() * 0.75
       pos.setXYZ(j, -dz * width, 0, dx * width)
       pos.setXYZ(j + 1, dz * width, 0, -dx * width)
       pos.setXYZ(j + 2, dx * d, h, dz * d)
-      tints.setXYZ(j, 0.023, 0.054, 0.009)
-      tints.setXYZ(j + 1, 0.045, 0.081, 0.019)
-      tints.setXYZ(j + 2, 0.18 * tone, 0.367 * tone, 0.066 * tone)
+      tints.setXYZ(j, 0.026, 0.085, 0.015)
+      tints.setXYZ(j + 1, 0.043, 0.104, 0.022)
+      tints.setXYZ(j + 2, 0.169 * tone, 0.338 * tone, 0.071 * tone)
       for (let k = 0; k < 3; k++) {
         roots.setXY(j, x, z)
         normals.setY(j, 1)
@@ -299,17 +320,19 @@ function blades(scene, mobile, light) {
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vec2 forward=-vec2(viewMatrix[0].z,viewMatrix[2].z);
-        vec2 center=cameraPosition.xz+forward*1.24;
+        vec2 center=cameraPosition.xz+forward*1.33;
         vec2 delta=mod(root-center+.86,1.72)-.86;
         vec2 base=center+delta;
-        float fade=(1.-smoothstep(.55,.85,length(delta))) * (1.-smoothstep(.86,1.5,cameraPosition.y));
+        float fade=(1.-smoothstep(.17,.854,length(delta))) * (1.-smoothstep(.86,1.5,cameraPosition.y));
         float nearest=min(distance(base,contacts.xy),distance(base,contacts.zw));
         // The centre of the ball presses the turf flat. Leaves near its
         // perimeter need the same dark contact shadow as the ground.
         transformed*=fade*smoothstep(.013,.060,nearest);
         transformed.xz+=base;
         vColor.rgb*=mix(.14,1.,smoothstep(.053,.16,nearest));
-        vColor.rgb*=mix(vec3(1.),vec3(.26,.438,.75),texture2D(lawnLight,base/36.+.5).r);`,
+        vec4 lighting=texture2D(lawnLight,base/36.+.5);
+        vColor.rgb*=mix(vec3(1.),vec3(.26,.438,.75),lighting.r);
+        vColor.rgb*=1.+.32*(lighting.a-.5);`,
       )
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_begin>',
@@ -326,94 +349,6 @@ function blades(scene, mobile, light) {
     if (balls)
       contacts.set(balls[0].x, balls[0].z, balls[1]?.x ?? 99, balls[1]?.z ?? 99)
   }
-}
-
-// Two staggered borders give the distant panorama a moving foreground.
-// One small cutout texture supplies both rings of foliage.
-function borders(scene, index) {
-  const flowers = [
-    ['#ed4064', '#ff9ab0', '#f5f3d4', '#bf183e'],
-    ['#dd4d21', '#ffc045', '#f7e0b4', '#aa301b'],
-    ['#855585', '#c896b9', '#ecd4c6', '#d9b986'],
-  ][index]
-  const foliage = texture(1536, 144, (c, r) => {
-    const greens =
-      index === 2
-        ? ['#354532', '#5d6736', '#7f7749', '#b19b58']
-        : ['#213c21', '#3e5a28', '#587529', '#91a13d']
-    const dot = (x, y, r, col) => {
-      c.fillStyle = col
-      c.beginPath()
-      c.arc(x, y, r, 0, 2 * Math.PI)
-      c.fill()
-    }
-    for (let row = 0; row < 3; row++) {
-      for (let x = -20; x < 1590; x += 26 + r() * 26) {
-        const y = 100 + 14 * row + Math.sin(x * 0.035) * 13 - r() * 23
-        const radius = 22 + 22 * r()
-        const flower = flowers[Math.floor(r() * flowers.length)]
-        dot(x, y, radius, '#1b3116')
-        for (let n = 0; n < 175; n++) {
-          const a = r() * 6.28
-          const d = Math.sqrt(r()) * radius
-          const px = x + d * Math.cos(a),
-            py = y + d * Math.sin(a)
-          const light = Math.min(
-            3,
-            Math.max(
-              0,
-              Math.floor(((y - py) / radius) * 2.4 + 0.4 + r() * 1.3),
-            ),
-          )
-          dot(px, py, 1 + 2.75 * r(), greens[light])
-          if (row === 2 && r() < 0.24 && light > 0) {
-            dot(px, py, 2.6, flower)
-            dot(px - 1, py - 1, 1.25, flowers[2])
-          }
-        }
-      }
-    }
-    const shade = c.createLinearGradient(0, 82, 0, 144)
-    shade.addColorStop(0, '#06170c00')
-    shade.addColorStop(1, '#06170ceb')
-    c.globalCompositeOperation = 'source-atop'
-    c.fillStyle = shade
-    c.fillRect(0, 0, 1536, 144)
-  })
-  foliage.wrapT = T.ClampToEdgeWrapping
-  const strips = []
-  for (const side of [-1, 1]) {
-    for (let layer = 0; layer < 2; layer++) {
-      const h = (layer ? 2.14 : 1.14) * (index === 2 ? 0.69 : 1)
-      const reach = 14.4 + layer * 2.8
-      for (const across of [false, true]) {
-        const strip = new T.PlaneGeometry(2 * reach + (across ? 1 : 9), h)
-        for (let v = 0; v < 4; v++)
-          strip.attributes.uv.setX(
-            v,
-            strip.attributes.uv.getX(v) * 1.7 + layer * 0.35,
-          )
-        strip.rotateY(across ? (side < 0 ? 0 : Math.PI) : (-side * Math.PI) / 2)
-        strip.translate(
-          across ? 0 : side * reach,
-          h * 0.5 - 0.015,
-          across ? side * (reach + 4) : 0,
-        )
-        strips.push(strip)
-      }
-    }
-  }
-  const m = mesh(
-    scene,
-    mergeGeometries(strips),
-    new T.MeshBasicMaterial({
-      map: foliage,
-      alphaTest: 0.5,
-      color: [0xffffff, 0xffddbb, 0xe5acad][index],
-    }),
-  )
-  m.castShadow = m.receiveShadow = false
-  strips.forEach((g) => g.dispose())
 }
 
 // Model the seats in the same batch as the poles, keeping one draw call.
@@ -569,7 +504,8 @@ export function buildScene(scene, field, art, mobile) {
   })
   sun.shadow.normalBias = 0.007
   sun.shadow.bias = -0.0001
-  sun.shadow.radius = 0.91
+  sun.shadow.radius = 0.79
+  scene.fog = new T.FogExp2([0xd8e5ef, 0xffe5ca, 0xffb7a0][i], 0.0105)
   const bounce = new T.DirectionalLight(0xfff1e3, i === 2 ? 0.61 : 0.86)
   bounce.position.set(-6, 5, 9)
   scene.add(
@@ -580,7 +516,7 @@ export function buildScene(scene, field, art, mobile) {
   const blur = horizon(scene, i, art.panorama, art.gardens)
   const light = ground(scene, i, art.turf, mobile)
   const contact = blades(scene, mobile, light)
-  borders(scene, i)
+  gallery(scene, i, softShadow)
   const wave = flags(scene, i)
   return {
     tops: court(scene, field.goals, softShadow),

@@ -1,0 +1,12 @@
+# Croquet gallery
+
+The built-in imagegen tool produced `art/gallery.png` with transparent edges. From the game directory run `node art/gallery.js` for the optimized texture at `public/gallery.webp`.
+
+## Prompt
+
+Use case: photorealistic-natural.
+Asset type: transparent landscape sprite atlas for a 3D croquet tournament game, one wide 1536 by 1024 PNG. Original photorealistic assets. Arrange exactly THREE separate horizontal rows of equal height with clear transparent gutters. Genuinely transparent background everywhere, including between leaves and legs. The photographed subjects are facing the viewer, long-lens eye-level, no perspective tilt. No printed text, logos, lettering, watermark or added shadows. No scenery, no visible pavement or ground, no frame borders. Clean edge alpha, every object fully in frame.
+TOP THIRD: On one horizontal baseline, three separate small groups of adult summer garden sports spectators standing attentively and quietly watching, each group of three or four adult men and women in natural candid poses, groups each separated by generous clear space. Full figures from head to feet. Varied ages, 25 to 70, diverse skin tones, dressed in smart casual breathable navy, sky blue, pale lemon, white or cream clothing, a few hats and sunglasses. Looking slightly left or right at the match. No sports equipment. All figures have ordinary realistic proportions. Each group should appear like a single distant candid photograph of garden party guests.
+MIDDLE THIRD: one long uninterrupted flowerbed seen from the FRONT, a long dense low green hedge with scattered pink, ivory and crimson rose bushes and uneven tufts of smaller shrubs. A gentle uneven profile rising and falling with abundant detailed foliage, deeper shadows low down and bright sun on the tips. Full silhouette against transparent background. No people. No bare soil, grass, stones, pots or planters.
+BOTTOM THIRD: one long uninterrupted flowerbed, seen from the FRONT, a different mix of rich deep green boxwood shrubs, golden ornamental grasses and scattered pale cream hydrangea, occasional rust orange blossoms. Tall clumps and low bushes, natural uneven outline. Full silhouette with detailed leafy edges against transparent background. No people, no soil, grass carpet, pots or planters.
+Keep three bands completely separated by transparent gaps. Clear afternoon sunlight from the upper left, natural color photography, precisely detailed textures.
