@@ -1,5 +1,7 @@
 export const $ = (id) => document.getElementById(id)
 const paths = {
+  replay:
+    'M4 3V7A10 10 0 1 1 2 15H5A7 7 0 1 0 7 9H11V12H1V3ZM10 9.5L16 13 10 16.5Z',
   play: 'M5 2L22 12 5 22Z',
   help: 'M1 4Q7 2 11 5V22Q7 19 1 21ZM13 5Q18 2 23 4V21Q18 19 13 22Z',
   trophy:

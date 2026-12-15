@@ -1,3 +1,5 @@
+import { replayRig } from './replay.js'
+import { reaction } from './reactions.js'
 import * as T from 'three'
 import { V, mesh, group, blob, makeThomas, texture } from './models.js'
 import { buildScene, softShadow } from './scenery.js'
@@ -147,7 +149,7 @@ export async function matchView(render, field, balls, champion) {
   render.shadowMap.enabled = true
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(53, 1, 0.035, 120)
-  const { wind, tops, blur } = buildScene(
+  const { wind, tops, blur, portraitLight } = buildScene(
     scene,
     field,
     {
@@ -188,6 +190,9 @@ export async function matchView(render, field, balls, champion) {
     face,
     polo,
     trousers,
+  })
+  thomas.rig.pivot.traverse((m) => {
+    if (m.isMesh && !m.material.transparent) m.receiveShadow = true
   })
   const models = balls.map((_, i) => ballMesh(scene, i))
   const dots = new T.InstancedMesh(
@@ -265,9 +270,12 @@ export async function matchView(render, field, balls, champion) {
     camera.updateProjectionMatrix()
   }
   function draw(state, elapsed) {
+    const players = state.replayBalls || balls
     const { aim, phase, power, turn, time, swing, rollingTime, locked } = state
     if (previous && time - previous > 0.036) slow += 1
     else slow = Math.max(0, slow - 2)
+    const returnedFromReplay = previous > time || scene.userData.wasReplay
+    scene.userData.wasReplay = !!state.replayBalls
     previous = time
     if (slow >= 32 && resolution > 0.76) {
       resolution *= 0.86
@@ -275,10 +283,12 @@ export async function matchView(render, field, balls, champion) {
       resize()
     }
     if (!aspect) resize()
-    const b = balls[turn],
+    const b = players[turn],
       goal = field.goals[b.next] || field.goals.at(-1)
     const rolling = phase === 'roll' || phase === 'end'
-    const shot = rig(state, balls, aspect, innerHeight, elapsed)
+    const shot = state.replayBalls
+      ? replayRig(state, players, aspect)
+      : rig(state, players, aspect, innerHeight, elapsed)
     const { yaw } = shot
     const vertical = aspect < 0.88
     camera.position.set(shot.x, shot.y, shot.z)
@@ -303,7 +313,7 @@ export async function matchView(render, field, balls, champion) {
       camera.quaternion.slerp(q, intro)
     }
     camera.updateMatrixWorld()
-    wind(time, balls)
+    wind(time, players)
     tops.forEach((m, i) => {
       const g = field.goals[i]
       if (!g.peg) m.material.color.set(crownColor(i, b.next))
@@ -314,7 +324,7 @@ export async function matchView(render, field, balls, champion) {
       }
     })
     for (const [i, m] of models.entries()) {
-      const a = balls[i]
+      const a = players[i]
       m.quaternion.fromArray(a.rotation).multiply(m.userData.start)
       m.position.set(a.x, R, a.z)
       shades[i].position.set(a.x, 0.004, a.z)
@@ -325,24 +335,34 @@ export async function matchView(render, field, balls, champion) {
       pose,
       aim,
       swing,
-      !rolling || distance(pose, b) < shot.pull + 0.35,
+      !!state.reaction || !rolling || distance(pose, b) < shot.pull + 0.35,
       time,
       intro,
+      rolling ? state.rollingTime : 0,
     )
     feet.visible = malletShadow.visible =
-      !rolling || distance(pose, b) < shot.pull + 0.35
+      !!state.reaction || !rolling || distance(pose, b) < shot.pull + 0.35
     feet.position
       .set(-0.527, 0, 0.29)
       .applyAxisAngle(V(0, 1, 0), -aim)
       .add(V(pose.x, 0, pose.z))
-    feet.rotation.y = 1.026 - aim
+    feet.rotation.y = 1.24 - aim
     const low = move(pose, aim, -R - 0.1995 - 0.9 * Math.sin(swing))
     malletShadow.position.set(low.x, 0.004, low.z)
     malletShadow.rotation.order = 'YXZ'
     malletShadow.rotation.y = -aim
     malletShadow.material.opacity = 0.68 * Math.exp(-swing * swing * 10)
+    if (state.reaction) {
+      reaction(thomas.rig, state, camera)
+      malletShadow.visible = false
+      blur.value = 3.1
+    }
+    portraitLight(
+      state.reaction || intro > 0.55 ? pose : null,
+      state.reaction ? 1.91 - aim : 0.56 - aim,
+    )
     const age = time - pop
-    fragments.visible = age < 1.18
+    fragments.visible = !state.replayBalls && age >= 0 && age < 1.18
     if (fragments.visible)
       fragments.children.forEach((m, i) => {
         const v = age * (0.54 + (i % 8) * 0.19)
@@ -358,9 +378,9 @@ export async function matchView(render, field, balls, champion) {
     const length = charge
       ? MAX * power * power
       : Math.max(2, distance(b, goal) + 0.43)
-    dots.visible = !rolling
+    dots.visible = !rolling && !state.replayBalls
     dots.material.color.set(locked ? '#fff560' : '#fffef5')
-    marker.visible = charge
+    marker.visible = charge && !state.replayBalls
     if (!rolling) {
       let count = 0
       for (let d = 0.21; d < length && count < 90; d += 0.135 + 0.029 * d) {
@@ -381,6 +401,7 @@ export async function matchView(render, field, balls, champion) {
     // With the player stationary the depth pass can be reused across frames.
     render.shadowMap.autoUpdate = false
     render.shadowMap.needsUpdate =
+      returnedFromReplay ||
       phase !== 'aim' ||
       intro > 0 ||
       state.phaseTime < 0.7 ||

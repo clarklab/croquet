@@ -87,6 +87,12 @@ try {
   }
   await p.waitForSelector('[data-action=next]')
   await snap('finish')
+  const scorecard = await p.locator('#popup').innerText()
+  await tap('replay')
+  await p.waitForSelector('#replay:visible')
+  await p.keyboard.press('Escape')
+  await p.waitForSelector('[data-action=next]:visible')
+  assert.equal(await p.locator('#popup').innerText(), scorecard)
   await tap('home')
   await tap('records')
   assert.match(await p.locator('dialog').textContent(), /strokes/)

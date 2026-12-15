@@ -513,12 +513,44 @@ export function buildScene(scene, field, art, mobile) {
     sun,
     bounce,
   )
+  // Reuse the existing sun shadow map for the close lens. A full-lawn
+  // texel can be wider than the bridge of the glasses.
+  scene.add(sun.target)
+  const bounceLevel = bounce.intensity
+  let wasClose = false
+  function portraitLight(center, heading) {
+    if (!center && !wasClose) return
+    wasClose = !!center
+    const radius = center ? 2.5 : 16.5
+    const cam = sun.shadow.camera
+    Object.assign(cam, {
+      left: -radius,
+      right: radius,
+      top: radius,
+      bottom: -radius,
+    })
+    cam.updateProjectionMatrix()
+    sun.shadow.normalBias = center ? 0.002 : 0.007
+    sun.shadow.bias = center ? -0.000025 : -0.0001
+    sun.shadow.radius = center ? 2.25 : 0.79
+    sun.target.position.set(center?.x ?? 0, center ? 1 : 0, center?.z ?? 0)
+    sun.position.set(...p.dir).add(sun.target.position)
+    bounce.intensity = center ? 1.48 : bounceLevel
+    if (center)
+      bounce.position.set(
+        6 * Math.sin(heading + 0.74),
+        4,
+        6 * Math.cos(heading + 0.74),
+      )
+    else bounce.position.set(-6, 5, 9)
+  }
   const blur = horizon(scene, i, art.panorama, art.gardens)
   const light = ground(scene, i, art.turf, mobile)
   const contact = blades(scene, mobile, light)
   gallery(scene, i, softShadow)
   const wave = flags(scene, i)
   return {
+    portraitLight,
     tops: court(scene, field.goals, softShadow),
     wind(time, balls) {
       wave(time)

@@ -1,4 +1,11 @@
 import './style.css'
+import {
+  impactTime,
+  downswing,
+  followThrough,
+  recordStroke,
+  makeReplay,
+} from './replay.js'
 import { showTitle, showRound } from './display.js'
 import { $, icon, small, btn, map, pad } from './ui.js'
 import * as audio from './sound.js'
@@ -216,13 +223,54 @@ function help() {
   modal(
     'help',
     'How to play',
-    '<p><strong>01 &nbsp; Run the hoops</strong><br>Roll the entire ball through each marked hoop in order, from either side. Hit the striped peg to finish. Beat par to improve your solo score.</p>' +
+    '<p><strong>01 &nbsp; Run the hoops</strong><br>Roll the entire ball through each marked hoop in order, from either side. Hit the striped peg to finish. Club has wide hoops. Precision has narrow hoops and separate records.</p>' +
       '<p><strong>02 &nbsp; Line up</strong><br>Drag across the lawn or use the arrows. Yellow dots mean a clear angle. If the hoop is side-on, move around it first. The crosshair resets your aim.</p>' +
-      '<p><strong>03 &nbsp; Swing</strong><br>Hold Swing or the space bar. Release in the green zone for enough power to reach the target. The ring shows where you’d stop on open grass.</p>' +
+      '<p><strong>03 &nbsp; Swing</strong><br>Hold Swing or the space bar. Release in the green zone for enough power to reach the target. The ring shows where you’d stop on open grass. After a shot, open Pause to see a slow-motion replay in 3D.</p>' +
       '<p><strong>04 &nbsp; Head to head</strong><br>First to finish wins. Earn one extra turn by running a hoop or hitting the other ball. Ball hits only earn a bonus once per turn.</p>' +
       btn('Got it', 'back', 'check', true),
   )
 }
+function replayButton() {
+  return !view.lite &&
+    state.record &&
+    (state.phase !== 'roll' || state.reaction)
+    ? btn('Replay last shot', 'replay', 'replay')
+    : ''
+}
+let replayFrameId, previousScreen
+function endReplay() {
+  if (screen !== 'replay') return
+  cancelAnimationFrame(replayFrameId)
+  screen = previousScreen
+  $('replay').hidden = true
+  $('hud').hidden = false
+  audio.roll(0)
+  view.draw(state, 0)
+  if (view.lite) popup.querySelector('[data-action=replay]')?.remove()
+  popup.showModal()
+}
+function replay() {
+  if (!state.record || view.lite) return
+  previousScreen = screen
+  screen = 'replay'
+  popup.close()
+  $('hud').hidden = true
+  $('replay').hidden = false
+  $('replay').focus()
+  const advance = makeReplay(arena, state.record)
+  let now = performance.now()
+  function tick(t) {
+    const sample = advance(clamp((t - now) / 1000, 0, 0.068))
+    now = t
+    if (sample.strike) audio.effect('strike', sample.power)
+    if (view.lite) return endReplay()
+    view.draw(sample, 0)
+    if (sample.done || view.lite) return endReplay()
+    replayFrameId = requestAnimationFrame(tick)
+  }
+  replayFrameId = requestAnimationFrame(tick)
+}
+$('replay').addEventListener('click', endReplay)
 function pause() {
   if (!state || screen === 'finish') return
   cancelInput()
@@ -236,6 +284,7 @@ function pause() {
       (precision ? ' · Precision' : ' · Club') +
       '</p>' +
       btn('Resume', 'back', 'play', true) +
+      replayButton() +
       btn(
         audio.enabled ? 'Sound on' : 'Sound off',
         'audio',
@@ -312,6 +361,7 @@ function finish(winner) {
       '</div>' +
       (!mode ? progress() : '') +
       btn('Next course', 'next', 'play', true) +
+      replayButton() +
       btn('Play again', 'start') +
       btn('Main menu', 'home'),
     false,
@@ -437,6 +487,9 @@ document.addEventListener('click', (e) => {
         : document.documentElement.requestFullscreen()
       ).catch(() => {})
       break
+    case 'replay':
+      replay()
+      break
     case 'pause':
       pause()
       break
@@ -497,6 +550,9 @@ function resetShot(first = false) {
     travel: 0,
     passed: false,
     roquet: false,
+    post: false,
+    reaction: null,
+    stopped: 0,
     winner: null,
     toast: '',
     until: 0,
@@ -514,7 +570,7 @@ function updateStats() {
   $('stats').innerHTML =
     '<small>' +
     arena.name +
-    (precision ? ' · PRO' : '') +
+    (precision ? ' · PRECISION' : '') +
     ' &nbsp; / &nbsp; PAR ' +
     arena.par +
     '</small><i style="background:' +
@@ -560,7 +616,10 @@ function hitEvent(type, b, v) {
     state.roquet = true
     tell('Roquet! Extra shot')
   }
-  if (type === 'post' && v > 0.32 && !state.passed) tell('Off the post!', 0.88)
+  if (type === 'post' && v > 0.32 && !state.passed) {
+    state.post = true
+    tell('Off the post!', 0.88)
+  }
 }
 function nextTurn() {
   if (mode && !state.passed && !state.roquet) {
@@ -590,11 +649,47 @@ function cancelInput() {
     state.power = 0
   }
 }
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+function cutaway(kind) {
+  const s = state
+  if (view.lite || reduced.matches || !kind) return
+  s.reaction = {
+    kind,
+    age: 0,
+    duration: kind === 'win' ? 2.32 : kind === 'pump' ? 1.24 : 1.0,
+  }
+  const caption = $('reaction')
+  caption.querySelector('strong').textContent =
+    kind === 'win'
+      ? mode
+        ? player(s.winner) + ' wins!'
+        : 'Peg hit!'
+      : s.passed
+        ? 'Hoop ' + active().next + ' cleared!'
+        : s.roquet
+          ? 'Extra shot!'
+          : 'Off the post!'
+  caption.querySelector('small').textContent =
+    s.travel.toFixed(1) + ' m  ·  Tap to skip'
+  audio.roll(0)
+}
+function exitReaction() {
+  if (!state?.reaction || screen) return
+  $('reaction').hidden = true
+  if (state.winner !== null) finish(state.winner)
+  else nextTurn()
+}
+$('reaction').addEventListener('click', exitReaction)
 function animate(delta) {
   const s = state,
     b = active()
   s.time += delta
   s.phaseTime += delta
+  if (s.reaction) {
+    s.reaction.age += delta
+    if (view.lite || s.reaction.age >= s.reaction.duration) exitReaction()
+    return
+  }
   if (s.phase === 'aim') {
     if (cpu()) {
       s.aim += wrap(s.bot.aim - s.aim) * (1 - Math.exp(-delta * 6))
@@ -628,10 +723,10 @@ function animate(delta) {
   } else if (s.phase === 'hit') {
     if (s.phaseTime === delta) audio.effect('swing', s.power)
     // Accelerate through the bottom of the arc, with contact at swing zero.
-    const t = clamp(s.phaseTime / (0.18 + s.power * 0.042), 0, 1)
-    s.swing = (0.14 + s.power * 0.73) * Math.cos((t * Math.PI) / 2)
-    if (t >= 1) {
+    s.swing = downswing(s.power, s.phaseTime)
+    if (s.phaseTime >= impactTime(s.power)) {
       strike(b, s.aim, s.power)
+      if (!view.lite) s.record = recordStroke(s, balls)
       s.origin = { ...b }
       s.phase = 'roll'
       s.phaseTime = 0
@@ -640,12 +735,7 @@ function animate(delta) {
     }
   } else if (s.phase === 'roll') {
     s.rollingTime += delta
-    const recovery = clamp((s.phaseTime - 0.15) / 0.62, 0, 1)
-    const extent = 0.45 * s.power
-    s.swing =
-      s.phaseTime < 0.15
-        ? -extent * Math.sin((s.phaseTime * Math.PI) / 0.3)
-        : -extent + (0.14 + extent) * recovery * recovery * (3 - 2 * recovery)
+    s.swing = followThrough(s.power, s.phaseTime)
     carry += delta
     while (carry >= dt) {
       carry -= dt
@@ -655,6 +745,20 @@ function animate(delta) {
       s.travel += Math.hypot(x - b.x, z - b.z)
       if (!moving) {
         if (!s.stopped) s.stopped = s.time
+        if (s.winner === null && s.time - s.stopped > 0.21) {
+          cutaway(
+            s.passed
+              ? b.next % 2
+                ? 'pump'
+                : 'nod'
+              : s.roquet
+                ? 'nod'
+                : s.post
+                  ? 'post'
+                  : null,
+          )
+          if (s.reaction) break
+        }
         if (
           s.time - s.stopped > 0.94 &&
           s.time > s.until &&
@@ -668,7 +772,10 @@ function animate(delta) {
     }
     carry %= dt
     audio.roll(Math.max(...balls.map((a) => Math.hypot(a.vx, a.vz))))
-    if (s.winner !== null && s.time - s.winTime > 1.45) finish(s.winner)
+    if (s.winner !== null && s.time - s.winTime > 0.96) {
+      if (s.winner === s.turn) cutaway('win')
+      if (!s.reaction && s.time - s.winTime > 1.45) finish(s.winner)
+    }
   }
 }
 function frame(now) {
@@ -729,14 +836,15 @@ function frame(now) {
                 ? 'On line! Release in the green zone'
                 : 'Drag left or right to aim'
   }
-  $('toast').textContent = s.until > s.time ? s.toast : ''
+  $('reaction').hidden = !s.reaction || s.phase === 'end'
+  $('toast').textContent = !s.reaction && s.until > s.time ? s.toast : ''
   $('tip').classList.toggle('charging', charging || s.phase === 'hit')
   $('console').hidden = roll
   if (roll) {
     $('travel').textContent = s.travel.toFixed(1) + ' m'
     $('speed').textContent = Math.hypot(b.vx, b.vz).toFixed(1) + ' m/s'
   }
-  $('telemetry').hidden = !roll
+  $('telemetry').hidden = !roll || !!s.reaction
   swingButton.querySelector('span').textContent = cpu()
     ? 'CPU turn'
     : charging
@@ -780,11 +888,16 @@ window.addEventListener('pointerup', (e) => {
 })
 window.addEventListener('pointercancel', cancelInput)
 window.addEventListener('keydown', (e) => {
+  if (screen === 'replay' && e.code === 'Escape') endReplay()
   if (screen || !state) return
   if (state.introTime < 2.12) skipIntro()
   if (['Space', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(e.code))
     e.preventDefault()
   if (e.repeat) return
+  if (state.reaction && (e.code === 'Space' || e.code === 'Enter')) {
+    exitReaction()
+    return
+  }
   if (e.code === 'Space') charge()
   if (e.code === 'ArrowLeft' || e.code === 'ArrowRight')
     arrow(e.code === 'ArrowLeft' ? -1 : 1)
@@ -799,5 +912,6 @@ window.addEventListener('blur', () => {
   if (!screen && state) pause()
 })
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) endReplay()
   if (document.hidden && state && !screen) pause()
 })

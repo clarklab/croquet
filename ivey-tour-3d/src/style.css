@@ -1115,3 +1115,91 @@ dialog[data-screen='play'] p {
     column-gap: 3px;
   }
 }
+#reaction {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+  background: linear-gradient(transparent 70%, #03112b66);
+}
+#reaction span {
+  position: absolute;
+  bottom: max(8%, var(--safe));
+  left: 7%;
+  display: grid;
+  border-left: 6px solid var(--gold);
+  padding: 6px 25px 10px 16px;
+  background: linear-gradient(118deg, #142f55fa, #041429f0);
+  transform: skew(-7deg);
+  box-shadow: 0 5px 15px #00132730;
+  text-align: left;
+  animation: arrive 0.2s ease-out;
+}
+#reaction strong {
+  font:
+    italic 800 clamp(28px, 5dvh, 50px) 'Barlow Condensed',
+    Barlow,
+    sans-serif;
+  text-transform: uppercase;
+}
+#reaction small {
+  font:
+    400 clamp(11px, 1.7dvh, 17px) 'Russo One',
+    Barlow,
+    sans-serif;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: -30px;
+  }
+}
+#replay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-direction: column;
+  padding: max(24px, env(safe-area-inset-top)) 0 var(--safe);
+  background: linear-gradient(#03112a66, transparent 20% 80%, #03112a88);
+}
+#replay span {
+  font:
+    italic 800 23px 'Barlow Condensed',
+    Barlow,
+    sans-serif;
+  text-transform: uppercase;
+  border-left: 5px solid var(--gold);
+  background: #061737eb;
+  padding: 4px 16px;
+  transform: skew(-8deg);
+}
+#replay small {
+  font:
+    600 17px Barlow,
+    sans-serif;
+  text-shadow: 0 2px 4px black;
+}
+
+@media (max-width: 405px) {
+  #stats small {
+    letter-spacing: 0;
+    font-size: 10px;
+  }
+}
+@media (max-width: 365px) {
+  #stats small {
+    font-size: 9px;
+  }
+  #stats {
+    font-size: 16px;
+  }
+}

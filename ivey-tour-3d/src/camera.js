@@ -25,7 +25,7 @@ export function cameraRig() {
     const contact = rolling && state.roquet && other
     const speed = Math.hypot(b.vx, b.vz)
     const arc = rolling
-      ? smooth((rollingTime - 0.09) / 0.87) * smooth(state.power * 5.8)
+      ? smooth((rollingTime - 0.23) / 0.81) * smooth(state.power * 5.8)
       : 0
     const leaving =
       rolling && state.stopped
@@ -38,7 +38,7 @@ export function cameraRig() {
     const lead = other ? pan : 0
     const tx = b.x + ((other?.x ?? b.x) - b.x) * lead
     const tz = b.z + ((other?.z ?? b.z) - b.z) * lead
-    const lag = 1 - Math.exp(-elapsed * (rolling ? 6 + 11 * chase : 7))
+    const lag = 1 - Math.exp(-elapsed * (rolling ? 3.5 + 13.5 * chase : 7))
     yaw ??= aim
     x ??= tx
     z ??= tz
