@@ -1,4 +1,5 @@
 import './style.css'
+import { waitingSpot } from './match.js'
 import {
   impactTime,
   downswing,
@@ -210,8 +211,8 @@ function menus(records = false) {
           '</div><p>' +
           [
             'Make par on all three lawns to win the League Cup.',
-            'Race the blue ball to the finishing peg.',
-            'Take turns on one device. Red goes first.',
+            'You play Red. Alternate shots with the CPU.',
+            'Pass the device after each shot. Red goes first.',
           ][mode] +
           '</p>' +
           courseList(false) +
@@ -226,7 +227,7 @@ function help() {
     '<p><strong>01 &nbsp; Run the hoops</strong><br>Roll the entire ball through each marked hoop in order, from either side. Hit the striped peg to finish. Club has wide hoops. Precision has narrow hoops and separate records.</p>' +
       '<p><strong>02 &nbsp; Line up</strong><br>Drag across the lawn or use the arrows. Yellow dots mean a clear angle. If the hoop is side-on, move around it first. The crosshair resets your aim.</p>' +
       '<p><strong>03 &nbsp; Swing</strong><br>Hold Swing or the space bar. Release in the green zone for enough power to reach the target. The ring shows where you’d stop on open grass. After a shot, open Pause to see a slow-motion replay in 3D.</p>' +
-      '<p><strong>04 &nbsp; Head to head</strong><br>First to finish wins. Earn one extra turn by running a hoop or hitting the other ball. Ball hits only earn a bonus once per turn.</p>' +
+      '<p><strong>04 &nbsp; Head to head</strong><br>Red starts. Alternate one shot each, even after clearing a hoop or hitting the other ball. The first to clear every hoop and hit the peg wins.</p>' +
       btn('Got it', 'back', 'check', true),
   )
 }
@@ -399,7 +400,7 @@ async function start() {
     const intro =
       !introduced.has(course) &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches
-    state = { time: 0, turn: 0, usedBonus: false, introTime: intro ? 0 : 3 }
+    state = { time: 0, turn: 0, introTime: intro ? 0 : 3 }
     view = await showRound(arena, balls, unlocked())
     introduced.add(course)
     if (view.lite || !intro) skipIntro()
@@ -538,7 +539,7 @@ function resetShot(first = false) {
   const b = active(),
     g = goal(),
     plan = suggestion(b, g)
-  const offset = first ? 0 : b.shots % 2 ? -0.094 : 0.085
+  const offset = !b.shots ? 0 : b.shots % 2 ? -0.094 : 0.085
   Object.assign(state, {
     phase: 'aim',
     phaseTime: 0,
@@ -559,6 +560,24 @@ function resetShot(first = false) {
     bot: null,
     wait: first ? 0 : 0.46,
   })
+  if (mode) {
+    // Leave room for the opening angle and the centered aim.
+    state.waiting = waitingSpot(
+      b,
+      state.aim - offset / 2,
+      arena,
+      innerWidth / innerHeight,
+    )
+    if (!first)
+      tell(
+        cpu()
+          ? 'CPU turn'
+          : mode === 1
+            ? 'Your turn'
+            : player(state.turn) + ' to play',
+        1.38,
+      )
+  }
   const range = distance(b, plan)
   state.lo = powerFor(range + (plan === g ? 0.16 : -0.29))
   state.hi = powerFor(range + (plan === g ? 1.57 : 0.42))
@@ -567,16 +586,39 @@ function resetShot(first = false) {
 }
 function updateStats() {
   const b = active()
-  $('stats').innerHTML =
+  const stats = $('stats')
+  stats.classList.toggle('match', !!mode)
+  if (mode) {
+    const total = arena.goals.length - 1
+    stats.dataset.turn = state.turn
+    stats.innerHTML =
+      '<small>' +
+      arena.name +
+      (precision ? ' · Precision' : '') +
+      '</small>' +
+      balls
+        .map((ball, i) => {
+          const up = i === state.turn
+          const name = mode === 1 ? player(i) : player(i) + ' · P' + (i + 1)
+          const progress =
+            ball.next > total
+              ? 'Won'
+              : ball.next === total
+                ? 'Peg'
+                : ball.next + '/' + total + ' hoops'
+          return `<div aria-current="${up}" data-shots="${ball.shots}"><i></i><b>${name}</b><em>${progress}</em><span>${pad(ball.shots)} <small>${ball.shots === 1 ? 'shot' : 'shots'}</small></span></div>`
+        })
+        .join('')
+    return
+  }
+  delete stats.dataset.turn
+  stats.innerHTML =
     '<small>' +
     arena.name +
     (precision ? ' · PRECISION' : '') +
     ' &nbsp; / &nbsp; PAR ' +
     arena.par +
-    '</small><i style="background:' +
-    (state.turn ? '#2644eb' : '#ea101d') +
-    '"></i>' +
-    (mode ? player(state.turn) + ' · ' : '') +
+    '</small><i style="background:#ea101d"></i>' +
     'Stroke ' +
     pad(b.shots + (state.phase === 'roll' ? 0 : 1)) +
     ' &nbsp; <em>' +
@@ -599,10 +641,7 @@ function hitEvent(type, b, v) {
       state.winTime = state.time
       tell('Peg hit!', 2)
     } else {
-      if (b === active()) {
-        state.passed = true
-        state.usedBonus = false
-      }
+      if (b === active()) state.passed = true
       tell(
         (b !== active() ? player(balls.indexOf(b)) + ' · ' : '') +
           'Hoop ' +
@@ -612,9 +651,9 @@ function hitEvent(type, b, v) {
     }
     updateStats()
   }
-  if (type === 'roquet' && !state.usedBonus && !state.roquet) {
+  if (type === 'roquet' && !state.roquet) {
     state.roquet = true
-    tell('Roquet! Extra shot')
+    tell('Ball contact!')
   }
   if (type === 'post' && v > 0.32 && !state.passed) {
     state.post = true
@@ -622,10 +661,8 @@ function hitEvent(type, b, v) {
   }
 }
 function nextTurn() {
-  if (mode && !state.passed && !state.roquet) {
-    state.turn = 1 - state.turn
-    state.usedBonus = false
-  } else if (state.roquet && !state.passed) state.usedBonus = true
+  // Every completed non-winning stroke passes play, including a hoop or roquet.
+  if (mode) state.turn = 1 - state.turn
   resetShot()
 }
 function charge() {
@@ -667,7 +704,7 @@ function cutaway(kind) {
       : s.passed
         ? 'Hoop ' + active().next + ' cleared!'
         : s.roquet
-          ? 'Extra shot!'
+          ? 'Ball contact!'
           : 'Off the post!'
   caption.querySelector('small').textContent =
     s.travel.toFixed(1) + ' m  ·  Tap to skip'
@@ -693,7 +730,7 @@ function animate(delta) {
   if (s.phase === 'aim') {
     if (cpu()) {
       s.aim += wrap(s.bot.aim - s.aim) * (1 - Math.exp(-delta * 6))
-      if (s.phaseTime > 1.12) {
+      if (s.phaseTime > 1.65) {
         s.aim = s.bot.aim
         s.phase = 'charge'
         s.phaseTime = 0
@@ -820,7 +857,9 @@ function frame(now) {
     $('sweet').style.width = (hi - lo) * 100 + '%'
     $('fill').style.width = $('mark').style.left = s.power * 100 + '%'
     $('tip').textContent = cpu()
-      ? 'CPU lining up…'
+      ? charging || s.phase === 'hit'
+        ? 'CPU swinging…'
+        : 'CPU lining up…'
       : charging || s.phase === 'hit'
         ? Math.round(100 * s.power) +
           '%  ·  ' +
@@ -849,8 +888,11 @@ function frame(now) {
     ? 'CPU turn'
     : charging
       ? 'Release'
-      : 'Hold to swing'
+      : mode === 2
+        ? player(s.turn) + ' · Hold to swing'
+        : 'Hold to swing'
   swingButton.classList.toggle('pressed', charging)
+  swingButton.classList.toggle('local', mode === 2)
   for (const el of $('controls').children) el.disabled = cpu() || roll
 }
 const aimStep = () => (precision ? 0.003 : 0.009)

@@ -1203,3 +1203,107 @@ dialog[data-screen='play'] p {
     font-size: 16px;
   }
 }
+
+/* Both rows show completed strokes. The highlighted player has the mallet. */
+#stats.match {
+  padding: 6px 9px;
+  width: min(248px, calc(100vw - 135px));
+  font-size: 19px;
+}
+#stats.match > small {
+  font-size: 11px;
+  letter-spacing: 0.025em;
+  margin-bottom: 4px;
+}
+#stats.match div {
+  display: grid;
+  grid-template-columns: 14px 1fr 1fr auto;
+  gap: 5px;
+  padding: 2px 5px;
+  align-items: center;
+  border-radius: 3px;
+  color: #c1d5ec;
+}
+#stats.match div[aria-current='true'] {
+  background: #ffffff20;
+  color: #fff;
+}
+#stats.match b {
+  font: inherit;
+  white-space: nowrap;
+}
+#stats.match div[aria-current='true'] b {
+  color: var(--gold);
+}
+#stats.match i {
+  height: 12px;
+  width: 12px;
+  background: #ef1728;
+}
+#stats.match div + div i {
+  background: #255bff;
+}
+#stats.match em {
+  color: inherit;
+  font-size: 0.78em;
+}
+#stats.match span {
+  font-size: 0.88em;
+}
+#stats.match span small {
+  display: inline;
+  color: inherit;
+  font:
+    600 11px Barlow,
+    sans-serif;
+}
+#controls .btn.local {
+  font-size: clamp(16px, 4.5vw, 22px);
+}
+@media (max-width: 374px) {
+  #stats.match {
+    font-size: 16px;
+    padding: 5px;
+    width: calc(100vw - 136px);
+  }
+  #stats.match div {
+    gap: 3px;
+    padding-inline: 1px;
+  }
+  #controls .btn.local {
+    font-size: 14px;
+  }
+}
+@media (max-height: 550px) {
+  #stats.match {
+    padding: 4px 6px;
+    font-size: 16px;
+    width: 208px;
+  }
+  #stats.match > small {
+    margin-bottom: 1px;
+  }
+  #stats.match div {
+    padding-block: 0;
+  }
+}
+
+@media (max-width: 340px) {
+  #stats.match div {
+    grid-template-columns: 12px auto 1fr auto;
+  }
+  #stats.match em {
+    text-align: center;
+  }
+  #stats.match span small {
+    font-size: 10px;
+  }
+  #stats.match > small {
+    font-size: 10px;
+  }
+}
+@media (orientation: portrait) {
+  #stats.match ~ #toast {
+    top: max(calc(120px + env(safe-area-inset-top)), 16%);
+  }
+}

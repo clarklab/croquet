@@ -1,3 +1,4 @@
+import { spectatorVisible } from './match.js'
 import { R, HALF, POST, move, distance, clamp, MAX, wrap } from './physics.js'
 import { cameraRig, visibility } from './camera.js'
 import { roundel, crownColor } from './markings.js'
@@ -13,7 +14,9 @@ function image(name) {
 // lawn into a regular 2D canvas and use swing frames baked from Tom's rig.
 export function lawnView(canvas, field, balls, champion) {
   const c = canvas.getContext('2d', { alpha: false })
-  const player = image(champion ? 'gold' : 'swing')
+  const jerseys = [image(champion ? 'gold' : 'swing')]
+  const waiting = balls.length === 2 ? image('waiting') : null
+  if (waiting) jerseys.push(image('blue'))
   const skyline = image(['manor', 'amber', 'bay'][field.index])
   const grass = grassLayer(image('turf'), field.index)
   const rig = cameraRig()
@@ -48,6 +51,7 @@ export function lawnView(canvas, field, balls, champion) {
   }
   function draw(s, elapsed) {
     if (!w || !h) resize()
+    const player = jerseys[s.turn]
     const ball = balls[s.turn]
     const goal = field.goals[ball.next] || field.goals.at(-1)
     const roll = s.phase === 'roll' || s.phase === 'end'
@@ -146,11 +150,35 @@ export function lawnView(canvas, field, balls, champion) {
         c.stroke()
       }
     }
-    const items = [...field.goals, ...balls]
+    const origin = roll ? s.origin : ball
+    const objects = [...field.goals, ...balls]
+    if (
+      waiting?.naturalWidth &&
+      spectatorVisible(s.waiting, origin, s.aim, balls)
+    )
+      objects.push(s.waiting)
+    const items = objects
       .map((obj) => ({ obj, p: project(obj) }))
       .sort((a, b) => b.p.d - a.p.d)
     for (const { obj, p } of items) {
       if (p.d < 0.28) continue
+      if (obj === s.waiting) {
+        const head = project(obj, 1.94)
+        const height = ((p.y - head.y) * 2.08) / 1.94
+        oval(p, 0.31 * p.k, 0.08 * p.k, '#06210762')
+        c.drawImage(
+          waiting,
+          (1 - s.turn) * 256,
+          0,
+          256,
+          512,
+          p.x - height * 0.25,
+          head.y,
+          height * 0.5,
+          height,
+        )
+        continue
+      }
       const i = field.goals.indexOf(obj)
       if (i >= 0) {
         c.globalAlpha = visibility(obj, eye, ball)
@@ -310,7 +338,6 @@ export function lawnView(canvas, field, balls, champion) {
         spheres[balls.indexOf(obj)](c, obj, b, r, eye)
       }
     }
-    const origin = roll ? s.origin : ball
     if (
       player.naturalWidth &&
       distance(ball, origin) < 2.45 &&

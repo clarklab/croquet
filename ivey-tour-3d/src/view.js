@@ -1,3 +1,5 @@
+import { makeBlue, watch } from './opponent.js'
+import { spectatorVisible } from './match.js'
 import { replayRig } from './replay.js'
 import { reaction } from './reactions.js'
 import * as T from 'three'
@@ -186,14 +188,15 @@ export async function matchView(render, field, balls, champion) {
   probe.colorSpace = T.SRGBColorSpace
   probe.needsUpdate = true
   scene.userData.reflections = probe
-  const thomas = makeThomas(scene, champion, {
-    face,
-    polo,
-    trousers,
-  })
-  thomas.rig.pivot.traverse((m) => {
-    if (m.isMesh && !m.material.transparent) m.receiveShadow = true
-  })
+  const kit = { face, polo, trousers }
+  const players3D = [makeThomas(scene, champion, kit)]
+  if (balls.length === 2) players3D.push(makeBlue(scene, kit))
+  const sideline =
+    balls.length === 2 ? softShadow(scene, 0.78, 0.58, 0.82) : null
+  for (const pose of players3D)
+    pose.rig.pivot.traverse((m) => {
+      if (m.isMesh && !m.material.transparent) m.receiveShadow = true
+    })
   const models = balls.map((_, i) => ballMesh(scene, i))
   const dots = new T.InstancedMesh(
     new T.SphereGeometry(1, 8, 6),
@@ -331,6 +334,20 @@ export async function matchView(render, field, balls, champion) {
       contacts[i].position.set(a.x, 0.002, a.z)
     }
     const pose = rolling ? state.origin : b
+    const thomas = players3D[turn]
+    if (sideline) {
+      const waiting = state.waiting
+      sideline.visible =
+        !state.reaction && spectatorVisible(waiting, pose, aim, players)
+      if (sideline.visible) sideline.position.set(waiting.x, 0.004, waiting.z)
+      watch(
+        players3D[1 - turn].rig,
+        sideline.visible ? waiting : null,
+        pose,
+        b,
+        time,
+      )
+    }
     thomas(
       pose,
       aim,

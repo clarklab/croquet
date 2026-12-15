@@ -104,9 +104,11 @@ try {
     await tap('start')
     await p.waitForSelector('#target:visible')
     await tap('swing')
-    await p.waitForFunction(
-      (t) => document.querySelector('#stats').innerText.includes(t),
-      mode === 1 ? 'CPU' : 'BLUE',
+    await p.waitForSelector('#stats[data-turn="1"]')
+    await p.waitForSelector('#target:visible')
+    assert.match(
+      await p.locator('#stats [aria-current=true]').innerText(),
+      mode === 1 ? /CPU/ : /BLUE/,
     )
     await snap('versus' + mode)
     if (mode === 1)

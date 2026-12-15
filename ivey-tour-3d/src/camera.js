@@ -54,14 +54,18 @@ export function cameraRig() {
     slide +=
       ((rolling ? 0 : state.power) - slide) * (1 - Math.exp(-elapsed * 6))
     const mix = (a, b) => a + (b - a) * chase
+    const duel = vertical && balls.length === 2
     const pull =
-      mix(vertical ? 3.34 : 3.07, 1.16 + Math.min(speed, 5) * 0.042) +
+      mix(
+        duel ? 3.64 : vertical ? 3.34 : 3.07,
+        1.16 + Math.min(speed, 5) * 0.042,
+      ) +
       slide * 0.27
-    const shift = mix(vertical ? 0.72 : 1.18, 0.16)
+    const shift = mix(duel ? 0.54 : vertical ? 0.72 : 1.18, 0.16)
     const y = mix(vertical ? 1.77 : 1.41, 0.54 + Math.min(speed, 5) * 0.023)
-    const fov = mix(vertical ? 58 : 51, 47)
+    const fov = mix(duel ? 61 : vertical ? 58 : 51, 47)
     const offset = mix(
-      vertical ? 0.232 : 0.228,
+      duel ? 0.136 : vertical ? 0.232 : 0.228,
       Math.atan2(shift, pull) - 0.016,
     )
     const pitch = mix(vertical ? (short ? 0.325 : 0.23) : 0.166, 0.185)

@@ -13,6 +13,7 @@ try {
   await page.goto(server.resolvedUrls.local[0] + 'render.html')
   const [portrait, idle, ...swings] = await page.evaluate(async () => {
     const { renderer, titleView } = await import('/src/view.js')
+    const { makeBlue, watch } = await import('/src/opponent.js')
     const { makeThomas } = await import('/src/models.js')
     const T = await import('/node_modules/three/build/three.module.js')
     const canvas = document.createElement('canvas')
@@ -41,14 +42,21 @@ try {
     const camera = new T.OrthographicCamera(-1, 0.28, 1.94, -0.62, 0.1, 12)
     camera.position.set(1.16, 2.59, 5)
     camera.lookAt(0, 0, 0)
-    for (const champion of [false, true]) {
+    const sideline = document.createElement('canvas')
+    sideline.width = 512
+    sideline.height = 512
+    for (const team of ['swing', 'gold', 'blue']) {
       const scene = new T.Scene()
       const sun = new T.DirectionalLight(0xffe5bd, 3.2)
       sun.position.set(-14, 12, -6)
       const fill = new T.DirectionalLight(0xffede5, 1.4)
       fill.position.set(-6, 5, 9)
       scene.add(sun, fill, new T.HemisphereLight(0xc5daff, 0xffe4c8, 1.5))
-      const pose = makeThomas(scene, champion, { face, polo, trousers })
+      const kit = { face, polo, trousers }
+      const pose =
+        team === 'blue'
+          ? makeBlue(scene, kit)
+          : makeThomas(scene, team === 'gold', kit)
       const sheet = document.createElement('canvas')
       sheet.width = 1024
       sheet.height = 2048
@@ -67,7 +75,27 @@ try {
         ctx.drawImage(canvas, (i % 4) * 256, Math.floor(i / 4) * 512)
       }
       pictures.push(sheet.toDataURL())
+      if (team !== 'gold') {
+        const camera = new T.OrthographicCamera(
+          -0.52,
+          0.52,
+          1.94,
+          -0.14,
+          0.1,
+          12,
+        )
+        camera.position.set(0, 0, 5)
+        camera.lookAt(0, 0, 0)
+        const spot = { x: 0, z: 0 },
+          from = { x: -1, z: 4 }
+        watch(pose.rig, spot, from, from, 0)
+        render.render(scene, camera)
+        sideline
+          .getContext('2d')
+          .drawImage(canvas, team === 'blue' ? 256 : 0, 0)
+      }
     }
+    pictures.push(sideline.toDataURL())
     return pictures
   })
   const frames = []
@@ -93,6 +121,8 @@ try {
     ['portrait', portrait],
     ['swing', swings[0]],
     ['gold', swings[1]],
+    ['blue', swings[2]],
+    ['waiting', swings[3]],
   ]) {
     await sharp(Buffer.from(data.split(',')[1], 'base64'))
       .webp({ quality: 89 })
