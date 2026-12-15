@@ -1,4 +1,4 @@
-import { head, shirt, sleeve, trousers } from './tom.js'
+import { head, outfit, sleeve } from './tom.js'
 import * as T from 'three'
 import { R } from './physics.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -289,68 +289,227 @@ function courtShoe(parent, side) {
     }
   }
 }
-// Both hands close around the same shaft. Thumb pads sit across the
-// index fingers and the wrists follow the grip instead of its centre.
-function grip(hands, side, portrait) {
-  const palm = group(hands, 0, -0.037 + side * 0.046, 0)
-  const flip = portrait ? -side : side
-  if (portrait) palm.rotation.y = -side * 0.83
-  const skin = '#d79370'
-  const heel = blob(palm, skin, -0.036, 0, -0.008 * flip, 0.032, 0.044, 0.038)
-  heel.rotation.y = flip * 0.34
-  blob(palm, '#d48c6a', -0.012, -0.002, -0.033 * flip, 0.035, 0.04, 0.018)
-  for (let i = 0; i < 4; i++) {
-    const y = 0.03 - i * 0.02,
-      r = 0.0117 - 0.00065 * i
-    const path = new T.CatmullRomCurve3([
-      V(-0.031, y, -0.026 * flip),
-      V(0.005, y, -0.035 * flip),
-      V(0.03, y, -0.016 * flip),
-      V(0.032, y - 0.001, 0.009 * flip),
-      V(0.012, y - 0.004, 0.031 * flip),
-      V(-0.009 + 0.004 * i, y - 0.005, 0.028 * flip),
-    ])
-    mesh(
-      palm,
-      new T.TubeGeometry(path, 10, r, 7, false),
-      i % 2 ? '#df9774' : '#e7a27d',
-    )
-    const end = path.getPoint(1)
-    blob(palm, skin, end.x, end.y, end.z, r)
-  }
-  mesh(
-    palm,
-    new T.TubeGeometry(
-      new T.CatmullRomCurve3([
-        V(-0.043, 0.015, 0.005 * flip),
-        V(-0.017, 0.036, 0.024 * flip),
-        V(0.015, 0.031, 0.031 * flip),
-        V(0.034, 0.009, 0.019 * flip),
-      ]),
-      9,
-      0.0135,
-      8,
-      false,
-    ),
-    '#e29b76',
+// A closed grip has a broad metacarpal pad, staggered knuckles and an
+// opposing thumb. Local -X runs up the arm, +Y points to the thumb.
+function grip(hands, side, portrait, skin) {
+  const palm = group(
+    hands,
+    0,
+    portrait ? -0.035 + side * 0.043 : -0.043 + side * 0.062,
+    0,
   )
-  blob(palm, '#e8ab88', 0.033, 0.009, 0.019 * flip, 0.013, 0.014, 0.013)
-  const wrist = V(-0.049, 0, -0.008 * flip)
-    .applyQuaternion(palm.quaternion)
-    .add(palm.position)
-  batch(palm)
-  return wrist
+  const sign = portrait ? -side : side
+  palm.rotation.set(0, -side * (portrait ? 0.825 : 0.58), 0, 'YXZ')
+  const verts = [],
+    colors = [],
+    uv = [],
+    indices = [],
+    closed = []
+  const base = new T.Color('#dd9675'),
+    nail = new T.Color('#edb79c')
+  const tone = new T.Color()
+  function ring(
+    point,
+    f,
+    t,
+    n,
+    first,
+    light,
+    tip = 0,
+    reverse = false,
+    fist = point,
+  ) {
+    const i = verts.length / 3
+    verts.push(point.x, point.y, point.z)
+    closed.push(fist.x, fist.y, fist.z)
+    tone.copy(base).lerp(nail, tip).multiplyScalar(light)
+    colors.push(tone.r, tone.g, tone.b)
+    uv.push(0.45 * f, 0.74 * t)
+    if (!first) {
+      const next = (i + 1) % n === 0 ? i + 1 - n : i + 1
+      if (reverse) indices.push(i - n, i, next - n, next - n, i, next)
+      else indices.push(i - n, next - n, i, next - n, next, i)
+    }
+  }
+  // Coordinates are in millimetres. Match the first ring exactly to the
+  // moving wrist. Fullness shifts toward the little finger near the heel.
+  const pad = [
+    [-73, 0, 0, 28, 23],
+    [-67, -1, 0, 30, 24],
+    [-58, -2, 0, 34, 26],
+    [-50, -2, -1, 37, 28],
+    [-42, -1, -4, 39, 29],
+    [-35, 0, -10, 40, 28],
+    [-28, 0, -21, 41, 20],
+    [-19, 0, -28, 41, 15],
+    [-8, 1, -32, 40, 13],
+    [1, 2, -34, 37, 10],
+    [9, 4, -33, 33, 7],
+    [12, 3, -31, 28, 0],
+  ]
+  for (const [row, [x, y, z, ry, rz]] of pad.entries()) {
+    for (let i = 0; i < 20; i++) {
+      const a = (Math.PI * 2 * i) / 20
+      const w = Math.cos(a),
+        d = Math.sin(a)
+      const t = row / (pad.length - 1)
+      const tendon =
+        1 +
+        0.045 * Math.cos(12 * w + t) * Math.max(0, -d) * Math.sin(t * Math.PI)
+      const heel =
+        Math.max(0, d) * Math.max(0, w) * Math.exp(-((x + 37) ** 2) / 290)
+      const p = V(
+        x + 7 * w * t,
+        y + ry * w,
+        sign * (z + rz * d * tendon + 13 * heel),
+      ).multiplyScalar(0.001)
+      const clench = T.MathUtils.smoothstep(row, 3, 8)
+      const fist = V(
+        x - clench * 4,
+        y + ry * w,
+        sign *
+          ((1 - clench) * (z + rz * d * tendon) +
+            clench * (-4 + 30 * d * (1 - T.MathUtils.smoothstep(row, 9, 11)))),
+      ).multiplyScalar(0.001)
+      ring(
+        p,
+        i / 20,
+        t,
+        20,
+        !row,
+        0.974 + 0.056 * tendon - 0.04 * d,
+        0,
+        sign < 0,
+        fist,
+      )
+    }
+  }
+  function digit(knots, thumb = false) {
+    const path = new T.CatmullRomCurve3(
+      knots.map(([x, y, z]) => V(x, y, z * sign).multiplyScalar(0.001)),
+    )
+    const steps = (knots.length - 1) * 2
+    const around = 10
+    for (let j = 0; j <= steps; j++) {
+      const t = j / steps,
+        k = Math.floor(j / 2)
+      const radius = 0.0005 * (knots[k][3] + knots[Math.ceil(j / 2)][3])
+      const center = path.getPoint(t),
+        axis = path.getTangent(t)
+      const width = V(0, 1, 0).addScaledVector(axis, -axis.y).normalize()
+      const depth = V().crossVectors(axis, width)
+      const radial = V(center.x, 0, center.z).normalize()
+      for (let i = 0; i < around; i++) {
+        const a = (i * Math.PI * 2) / around,
+          w = Math.cos(a),
+          d = Math.sin(a)
+        const normal = V().addScaledVector(width, w).addScaledVector(depth, d)
+        const outside = normal.dot(radial)
+        const nailArea =
+          T.MathUtils.smoothstep(outside, 0.6, 0.85) *
+          T.MathUtils.smoothstep(t, 0.71, 0.82) *
+          (1 - T.MathUtils.smoothstep(t, 0.92, 1))
+        const p = center.clone().addScaledVector(normal, radius)
+        const crease =
+          (1 - 0.39 * w * w) *
+          (0.83 + 0.19 * outside) *
+          (1 - 0.076 * Math.cos(33 * t) * T.MathUtils.smoothstep(t, 0.22, 0.41))
+        // Fold the fingertips back across the heel when the handle is
+        // released. The thumb then locks across the first two fingers.
+        const fist = p.clone()
+        const curl = T.MathUtils.smoothstep(t, 0.11, 0.66)
+        fist.x -=
+          curl *
+          (thumb
+            ? 0.017
+            : 0.018 + 0.004 * T.MathUtils.smoothstep(t, 0.65, 0.98))
+        fist.z -=
+          sign *
+          curl *
+          (thumb ? 0.005 : 0.013 * T.MathUtils.smoothstep(t, 0.47, 0.97))
+        if (thumb) fist.y -= curl * 0.012
+        ring(p, i / around, t, around, j === 0, crease, nailArea, false, fist)
+      }
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const y = [29, 9, -11, -29][i],
+      r = [11.8, 12.1, 11.1, 9.25][i]
+    const end = [-7, -12, -8, 3][i],
+      k = [0, 1, 4, 10][i]
+    digit([
+      [-19 - k * 0.7, y, -29, r],
+      [-1 - k, y + 1, -35, r * 1.13],
+      [12 - k * 0.84, y + 2, -33, r * 0.97],
+      [24 - k * 0.51, y + 1, -30, r * 1.04],
+      [32 - k * 0.32, y - 1, -17, r * 0.95],
+      [35 - k * 0.27, y - 3, -3, r * 0.89],
+      [33 - k * 0.27, y - 5, 11, r * 0.97],
+      [24, y - 6, 22, r * 0.91],
+      [14, y - 6, 29, r * 0.8],
+      [end + 7, y - 5, 32, r * 0.81],
+      [end + 3, y - 5, 32, r * 0.71],
+      [end, y - 5, 31, r * 0.38],
+      [end - 1, y - 5, 31, 0],
+    ])
+  }
+  digit(
+    [
+      [-56, 1, 7, 16],
+      [-42, 12, 15, 22],
+      [-31, 23, 25, 20],
+      [-19, 32, 32, 16],
+      [-5, 35, 39, 13],
+      [9, 31, 40, 14],
+      [21, 23, 37, 12],
+      [29, 14, 32, 11.7],
+      [32, 10, 28, 9],
+      [33, 8, 26, 6],
+      [33, 7, 24, 0],
+    ],
+    true,
+  )
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(verts, 3))
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  mesh(palm, geo, skinMaterial(skin))
+  const gripPositions = geo.attributes.position
+  const gripNormals = geo.attributes.normal
+  const clenchedPositions = new T.Float32BufferAttribute(closed, 3)
+  geo.setAttribute('position', clenchedPositions)
+  geo.deleteAttribute('normal')
+  geo.computeVertexNormals()
+  const clenchedNormals = geo.attributes.normal
+  function clench(raised) {
+    geo.setAttribute('position', raised ? clenchedPositions : gripPositions)
+    geo.setAttribute('normal', raised ? clenchedNormals : gripNormals)
+  }
+  clench(false)
+  return { palm, wrist: V(-0.073, 0, 0), clench }
+}
+
+function skinMaterial(skin) {
+  return new T.MeshPhongMaterial({
+    map: skin,
+    vertexColors: true,
+    specular: 0x251714,
+    shininess: 17,
+  })
 }
 
 // A continuous skin from the hand to inside the cuff. The rings turn
 // smoothly through the hinge and keep a rounded elbow at full backswing.
 function forearm(parent, skin) {
   const shape = [
-    [-0.046, 0.022],
-    [0, 0.031],
-    [0.11, 0.034],
-    [0.26, 0.038],
-    [0.54, 0.052],
+    [0, 0.028],
+    [0.039, 0.0275],
+    [0.12, 0.032],
+    [0.25, 0.037],
+    [0.4, 0.044],
+    [0.54, 0.05],
     [0.72, 0.059],
     [0.82, 0.059],
     [0.91, 0.057],
@@ -360,7 +519,7 @@ function forearm(parent, skin) {
     [1.32, 0.065],
   ]
   const geo = new T.BufferGeometry()
-  const sides = 18
+  const sides = 20
   const pos = new T.BufferAttribute(
     new Float32Array(shape.length * sides * 3),
     3,
@@ -378,9 +537,9 @@ function forearm(parent, skin) {
         next = j * sides + ((i + 1) % sides)
       if (j > 0) indices.push(k - sides, next - sides, k, next - sides, next, k)
       const c = new T.Color('#dd9675').multiplyScalar(
-        0.99 +
+        1.0 +
           0.034 * Math.sin(i * 2.1 + j * 3.1) -
-          0.06 * Math.cos(t * 13) -
+          0.024 * Math.cos(t * 13) -
           0.31 * T.MathUtils.smoothstep(t, 1, 1.21),
       )
       colors.push(c.r, c.g, c.b)
@@ -398,27 +557,24 @@ function forearm(parent, skin) {
     ),
   )
   geo.boundingSphere = new T.Sphere(V(0, 1, 0.29), 1)
-  mesh(
-    parent,
-    geo,
-    new T.MeshPhongMaterial({
-      map: skin,
-      vertexColors: true,
-      specular: 0x251714,
-      shininess: 17,
-    }),
-  )
+  mesh(parent, geo, skinMaterial(skin))
   const lower = V(),
     upper = V(),
     axis = V(),
     width = V(),
     depth = V(),
     center = V(),
-    point = V()
-  return (wrist, elbow, shoulder) => {
+    point = V(),
+    tangent = V(),
+    local = V(),
+    orientation = new T.Quaternion(),
+    start = V()
+  return (wrist, elbow, shoulder, rotation) => {
     lower.subVectors(elbow, wrist)
     upper.subVectors(shoulder, elbow)
-    width.crossVectors(lower, upper).normalize()
+    tangent.set(-1, 0, 0).applyQuaternion(rotation)
+    start.copy(tangent).multiplyScalar(lower.length()).sub(lower)
+    local.set(0, 1, 0).applyQuaternion(rotation)
     let n = 0
     for (const [t, r] of shape) {
       center.copy(elbow)
@@ -432,12 +588,27 @@ function forearm(parent, skin) {
           .addScaledVector(lower, -0.2 * (1 - blend) ** 2)
           .addScaledVector(upper, 0.2 * blend ** 2)
       axis.lerpVectors(lower, upper, blend).normalize()
+      // Parallel-transport the wrist section through the elbow. Its oval
+      // gradually becomes round and the radius peaks below the joint.
+      if (t < 0.34) {
+        const w = t / 0.34
+        center.addScaledVector(start, t * (1 - w) ** 2)
+        axis
+          .copy(lower)
+          .addScaledVector(start, (1 - w) * (1 - 3 * w))
+          .normalize()
+      }
+      orientation.setFromUnitVectors(tangent, axis)
+      width.copy(local).applyQuaternion(orientation)
       depth.crossVectors(axis, width)
       for (const [u, v] of circle) {
         point
           .copy(center)
           .addScaledVector(width, u * r)
-          .addScaledVector(depth, v * r)
+          .addScaledVector(
+            depth,
+            v * r * (1 - (5 / 28) * (1 - T.MathUtils.smoothstep(t, 0, 0.52))),
+          )
         pos.setXYZ(n++, point.x, point.y, point.z)
       }
     }
@@ -446,36 +617,48 @@ function forearm(parent, skin) {
   }
 }
 function arm(pivot, body, waist, hands, tex, side, portrait, skin) {
-  const wrist = grip(hands, side, portrait)
+  const { palm, wrist, clench } = grip(hands, side, portrait, skin)
+  const restPosition = palm.position.clone(),
+    restRotation = palm.quaternion.clone()
+  function hold() {
+    if (palm.parent !== hands) {
+      hands.add(palm)
+      clench(false)
+    }
+    palm.position.copy(restPosition)
+    palm.quaternion.copy(restRotation)
+  }
+  function release(center, rotation) {
+    if (palm.parent !== pivot) {
+      pivot.add(palm)
+      clench(true)
+    }
+    palm.position.copy(center)
+    palm.rotation.copy(rotation)
+  }
   const shoulder = V(),
     joint = V(),
     hand = V(),
     axis = V(),
     pole = V()
-  const upper = group(pivot)
-  sleeve(upper, tex.polo)
+  const dress = sleeve(pivot, tex.polo, side)
   const bend = forearm(pivot, skin)
-  const up = V(0, 1, 0),
-    direction = V()
-  function fit(m, from, to) {
-    direction.subVectors(to, from)
-    m.position.copy(from).lerp(to, 0.5)
-    m.scale.y = direction.length()
-    m.quaternion.setFromUnitVectors(up, direction.normalize())
-  }
-  return () => {
+  const rotation = new T.Quaternion()
+  function update() {
     shoulder
-      .set(0.204 * side, 1.395 - 0.947, 0.077)
+      .set(0.207 * side, 1.401 - 0.947, 0.063)
       .applyQuaternion(waist.quaternion)
       .add(waist.position)
       .applyQuaternion(body.quaternion)
       .add(body.position)
-    hand.copy(wrist).applyQuaternion(hands.quaternion).add(hands.position)
-    if (portrait) {
-      joint.copy(shoulder).lerp(hand, 0.49)
-      joint.x += 0.115 * side
-      joint.y -= 0.109
-      joint.z -= 0.128
+    hand.copy(wrist).applyQuaternion(palm.quaternion).add(palm.position)
+    if (palm.parent === hands)
+      hand.applyQuaternion(hands.quaternion).add(hands.position)
+    if (portrait && side < 0) {
+      joint.copy(shoulder)
+      joint.x -= 0.103
+      joint.y -= 0.296
+      joint.z += 0.097
     } else {
       // Elbow hinge lies on the intersection of shoulder and wrist spheres.
       // The bend plane follows the torso and keeps the elbows either side.
@@ -496,35 +679,84 @@ function arm(pivot, body, waist, hands, tex, side, portrait, skin) {
         .addScaledVector(axis, along)
         .addScaledVector(pole, Math.sqrt(Math.max(0, a * a - along * along)))
     }
-    fit(upper, joint, shoulder)
-    bend(hand, joint, shoulder)
+    dress(
+      shoulder,
+      joint,
+      rotation.multiplyQuaternions(body.quaternion, waist.quaternion),
+    )
+    rotation.copy(palm.quaternion)
+    if (palm.parent === hands) rotation.premultiply(hands.quaternion)
+    bend(hand, joint, shoulder, rotation)
   }
+  return { update, hold, release, palm }
 }
 export function makeThomas(parent, champion, tex, portrait = false) {
   const pivot = group(parent)
   const body = group(pivot, -0.527, 0, 0.29)
-  body.rotation.y = 1.026
+  body.rotation.y = 1.24
   if (!portrait) {
     const fixed = group(body)
     for (const i of [-1, 1]) courtShoe(fixed, i)
     batch(fixed)
   }
-  trousers(body, tex.trousers)
   const waist = group(body, 0, 0.947, 0)
   const torso = group(waist, 0, -0.947, 0)
-  const neck = new T.CylinderGeometry(0.066, 0.095, 0.211, 48, 28)
-  const colors = []
-  for (let j = 0; j < neck.attributes.position.count; j++) {
-    const y = neck.attributes.position.getY(j),
-      x = neck.attributes.position.getX(j)
-    const c = new T.Color('#dc906e').multiplyScalar(
-      0.56 +
-        0.36 * Math.cos((y + 0.034) * 42) +
-        0.14 * Math.sin(x * 73) +
-        0.05 * Math.sin(116 * x - 28 * y),
-    )
-    colors.push(c.r, c.g, c.b)
+  const stance = outfit(body, waist, tex)
+  // Horizontal sections describe the throat, tendons and hollow between
+  // collarbones. Shade the folds under the jaw and inside the shirt.
+  const neck = new T.BufferGeometry()
+  const colors = [],
+    points = [],
+    uv = [],
+    index = []
+  const rings = [
+    [1.38, 0.085, 0.005, 0.198, 0.53],
+    [1.408, 0.087, 0.011, 0.197, 0.54],
+    [1.431, 0.083, 0.017, 0.202, 0.64],
+    [1.46, 0.081, 0.025, 0.2, 0.79],
+    [1.484, 0.077, 0.033, 0.192, 0.81],
+    [1.508, 0.071, 0.043, 0.19, 0.67],
+    [1.53, 0.069, 0.05, 0.191, 0.39],
+    [1.554, 0.065, 0.057, 0.19, 0.27],
+    [1.575, 0.068, 0.067, 0.194, 0.5],
+    [1.612, 0.065, 0.075, 0.197, 0.6],
+    [1.65, 0.03, 0.1, 0.172, 0.62],
+  ]
+  for (const [row, [y, w, back, front, light]] of rings.entries()) {
+    for (let i = 0; i <= 36; i++) {
+      const f = i / 36,
+        a = f * 2 * Math.PI
+      const tendon =
+        Math.exp(
+          -((Math.abs(Math.sin(a)) - 0.55 - (y - 1.5) * 2.9) ** 2) * 46,
+        ) * Math.max(0, Math.cos(a))
+      const x = Math.sin(a) * w
+      points.push(
+        x,
+        y - 1.473,
+        (front + back) * 0.5 +
+          (front - back) * 0.5 * Math.cos(a) +
+          tendon * 0.006 -
+          0.11,
+      )
+      uv.push(f * 4, (y - 1.38) * 7)
+      const c = new T.Color('#dd9876').multiplyScalar(
+        light *
+          (1 + 0.16 * tendon - 0.08 * Math.cos(5 * a)) *
+          (1 -
+            0.32 *
+              T.MathUtils.smoothstep(y, 1.48, 1.54) *
+              Math.max(0, Math.cos(a))),
+      )
+      colors.push(c.r, c.g, c.b)
+      const k = row * 37 + i
+      if (row && i) index.push(k - 38, k - 37, k - 1, k - 1, k - 37, k)
+    }
   }
+  neck.setAttribute('position', new T.Float32BufferAttribute(points, 3))
+  neck.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  neck.setIndex(index)
+  neck.computeVertexNormals()
   neck.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   const skinNoise = texture(256, 128, (ctx, random) => {
     ctx.fillStyle = '#fff6ec'
@@ -539,12 +771,11 @@ export function makeThomas(parent, champion, tex, portrait = false) {
     neck,
     new T.MeshLambertMaterial({ map: skinNoise, vertexColors: true }),
     0,
-    1.51,
-    0.132,
+    1.473,
+    0.11,
   )
-  throat.rotation.x = 0.18
-  shirt(torso, tex.polo)
-  const face = head(torso, tex.face, parent.userData?.reflections)
+  throat.rotation.x = 0
+  const face = head(torso, tex.face, parent.userData?.reflections, throat)
   face.rotation.y = -0.105
   const hands = group(pivot)
   const hammer = mallet(hands, champion)
@@ -558,69 +789,115 @@ export function makeThomas(parent, champion, tex, portrait = false) {
   const arms = [-1, 1].map((side) =>
     arm(pivot, body, waist, hands, tex, side, portrait, skinNoise),
   )
+  const update = () => arms.forEach((arm) => arm.update())
   if (portrait) {
-    // Rest the mallet across the shoulder, with the grip in both hands.
+    // Grip farther up the shaft, propping the barrel over his shoulder.
     body.position.set(0, 0, 0)
     body.rotation.y = 0
-    hammer.rotation.y = -0.53
+    hammer.position.y = 0.218
+    hammer.rotation.y = -0.67
+    const rest = V(),
+      turnWrist = new T.Euler(0, 0.15, -Math.PI / 2)
     hammer.scale.z = 0.89
     return (t) => {
       const breath = Math.sin(t * 1.62)
       const turn = Math.sin(t * 0.78)
+      face.userData.expression(t, -5 - 1.5 * turn, 1.5, 0.22 + 0.1 * turn)
       const glance = Math.sin(t * 1.34 + 1.2)
       waist.rotation.set(-0.012 * breath, -0.29 + 0.035 * turn, 0.014 * turn)
       waist.position.y = 0.947 + breath * 0.005
+      stance(0, 0, -0.085 + 0.014 * turn)
       face.rotation.set(
         -0.035 + 0.035 * glance,
         0.418 + 0.079 * turn,
         0.021 * glance,
       )
-      hands.position.set(-0.11 + turn * 0.009, 0.955 + breath * 0.005, 0.48)
-      hands.rotation.set(2.42, 0, -0.267 + turn * 0.017)
-      arms.forEach((update) => update())
+      hands.position.set(0.008 + turn * 0.006, 1.18 + breath * 0.005, 0.398)
+      hands.rotation.set(2.45, 0, -0.52 + turn * 0.014)
+      arms[1].release(rest.set(0.219, 0.735 + 0.005 * breath, 0.13), turnWrist)
+      update()
     }
   }
-  return (ball, angle, swing, visible, t, intro = 0) => {
+  const pose = (ball, angle, swing, visible, t, intro = 0, rollingTime = 0) => {
     pivot.visible = visible
     if (!visible) return
     pivot.position.set(ball.x, 0, ball.z)
     pivot.rotation.y = -angle
     const address = 1 - intro,
       breath = Math.sin(t * 1.96)
-    const follow = Math.max(-swing, 0),
-      takeaway = Math.max(0, swing)
-    // The grip travels with the shoulders while the wrists hinge. At
-    // impact the middle of the striking face meets the back of the ball.
-    const hinge = 0.69 * swing
-    hands.rotation.x = -hinge
+    // A small pendulum at address dies away as the actual stroke starts.
+    const waggle =
+      0.023 *
+      Math.sin(t * 4.2) *
+      Math.exp(-(((swing - 0.14) / 0.074) ** 2)) *
+      T.MathUtils.smoothstep(swing, 0, 0.12) *
+      (1 - T.MathUtils.smoothstep(rollingTime, 0, 0.25))
+    swing += waggle * address
+    const back = Math.max(0, swing) / 0.87,
+      follow = Math.max(0, -swing) / 0.69
+    const watch = T.MathUtils.smoothstep(rollingTime, 0.145, 0.59)
+    const finish = T.MathUtils.smoothstep(rollingTime, 0.122, 0.48)
+    // Transfer the load onto the trailing leg. The pelvis leads the
+    // shoulders on the way through and the head stays on the contact point.
+    const weight = address * (0.1 - 0.78 * back + 0.66 * follow + 0.48 * finish)
+    const flex = address * (1 + 0.09 * back - 0.19 * follow - 0.73 * finish)
+    const twist = address * (0.13 - 0.12 * back + 0.11 * follow + 0.2 * finish)
+    waist.position.set(
+      0.054 * weight,
+      0.947 - 0.025 * flex + 0.002 * breath,
+      -0.046 * flex,
+    )
+    waist.rotation.set(
+      0.405 * flex + 0.009 * breath,
+      0.384 * address - 0.43 * back * address + 0.315 * follow + 0.26 * finish,
+      0.117 * address - 0.091 * back * address + 0.046 * follow,
+      'YXZ',
+    )
+    stance(weight, flex, twist)
+
+    const hinge = (0.641 - 0.07 * Math.abs(swing)) * swing
+    hands.rotation.set(-hinge, 0, 0, 'XYZ')
     const lift =
-      0.019 * (1 - Math.exp(-hinge * hinge * 110)) + 0.047 * swing * swing
+      0.018 * (1 - Math.exp(-hinge * hinge * 108)) +
+      (swing < 0 ? 0.18 : 0.082) * swing * swing
     hands.position.set(
       0,
       R + 0.9 + lift,
       R + 0.1995 + 0.9 * (Math.sin(swing) - Math.sin(hinge)),
     )
+    arms.forEach((arm) => arm.hold())
+    update()
 
-    waist.rotation.order = 'YXZ'
-    waist.rotation.x = address * (0.237 + 0.008 * breath - 0.055 * follow)
-    waist.rotation.y = address * (0.248 - 0.34 * swing)
-    waist.rotation.z = address * (-0.046 - 0.126 * swing)
-    waist.position.y = 0.947 + address * (0.003 * breath - 0.008 * takeaway)
-    arms.forEach((update) => update())
-
-    // Keep the eyes down through impact, then look along the shot.
-    face.rotation.y =
-      -0.105 +
-      0.016 * Math.sin(t * 1.27) +
-      address * (0.361 + 0.28 * swing + follow * 1.58)
-    face.rotation.x =
-      -0.09 +
-      address * (0.608 + 0.044 * takeaway - 0.69 * follow) +
-      0.011 * breath
-    const tilt = face.rotation.x + 0.09
-    face.position.z = 0.145 + 0.102 * Math.sin(tilt)
-    face.position.y = 1.658 - 0.115 * (1 - Math.cos(tilt))
-    throat.position.z = 0.132 - 0.018 * address
-    throat.rotation.x = 0.18 + 0.16 * address
+    const tilt = address * (0.57 - 0.57 * watch) + 0.009 * breath
+    face.rotation.set(
+      tilt - 0.046 * intro,
+      -0.23 * intro +
+        address * (0.405 + 0.26 * back - 0.23 * follow + 0.31 * watch) +
+        0.011 * Math.sin(t * 1.27),
+      0.02 * address - 0.038 * back,
+    )
+    face.userData.expression(
+      t,
+      -5 * intro + 3 * watch,
+      4 * address - 4 * watch,
+      0.21 * intro - 0.12 * back,
+    )
+    face.position.z = 0.145 + 0.083 * Math.sin(tilt)
+    face.position.y = 1.649 - 0.083 * (1 - Math.cos(tilt))
+    throat.rotation.x = 0.24 * address - 0.195 * watch
   }
+  pose.rig = {
+    pivot,
+    body,
+    waist,
+    torso,
+    face,
+    throat,
+    stance,
+    hands,
+    hammer,
+    arms,
+    update,
+  }
+  return pose
 }

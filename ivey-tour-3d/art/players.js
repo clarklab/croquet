@@ -54,7 +54,15 @@ try {
       sheet.height = 2048
       const ctx = sheet.getContext('2d')
       for (let i = 0; i < 16; i++) {
-        pose({ x: 0, z: 0 }, 0, (i - 5) * 0.09, true, 0, 0)
+        pose(
+          { x: 0, z: 0 },
+          0,
+          (i - 5) * (i < 5 ? 0.138 : 0.09),
+          true,
+          0,
+          0,
+          i < 5 ? (0.235 * (5 - i)) / 5 : 0,
+        )
         render.render(scene, camera)
         ctx.drawImage(canvas, (i % 4) * 256, Math.floor(i / 4) * 512)
       }

@@ -319,7 +319,11 @@ export function lawnView(canvas, field, balls, champion) {
       const p = project(origin)
       const k = p.k * 1.09
       c.globalAlpha = clamp((2.45 - distance(ball, origin)) * 1.7, 0, 1)
-      const frame = clamp(Math.round(s.swing / 0.09) + 5, 0, 15)
+      const frame = clamp(
+        Math.round(s.swing / (s.swing < 0 ? 0.138 : 0.09)) + 5,
+        0,
+        15,
+      )
       oval(
         { x: p.x - 0.51 * k, y: p.y + 0.14 * k },
         0.38 * k,
