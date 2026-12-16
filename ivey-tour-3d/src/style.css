@@ -1684,3 +1684,80 @@ dialog[data-screen='play'] p {
     font-size: clamp(14px, 2.6vw, 20px);
   }
 }
+
+dialog[data-screen='online'],
+dialog[data-screen='lobby'],
+dialog[data-screen='host'] {
+  width: min(484px, 94vw);
+}
+.netHost .btn {
+  width: 100%;
+}
+.netJoin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px;
+  gap: 10px;
+  border-top: 1px solid #8daec855;
+  padding-top: 16px;
+}
+.netJoin label {
+  grid-column: span 2;
+  color: #c8e5ff;
+}
+.netJoin input {
+  user-select: text;
+  -webkit-user-select: text;
+  min-width: 0;
+  font:
+    22px 'Russo One',
+    sans-serif;
+  padding: 8px;
+  letter-spacing: 0.14em;
+  text-align: center;
+  color: white;
+  border: 1px solid var(--border);
+  background: var(--navy);
+  border-radius: 5px;
+}
+.netJoin input::placeholder {
+  color: #859dbc;
+}
+.netMessage {
+  color: var(--gold);
+  text-align: center;
+}
+.netMessage:empty {
+  display: none;
+}
+#netState {
+  overflow-wrap: anywhere;
+}
+.roomCode {
+  text-align: center;
+  color: #c0daf4;
+  background: #04132cc9;
+  border-block: 1px solid #82aedb66;
+  padding: 18px 0;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+}
+.roomCode b {
+  display: block;
+  margin-top: 5px;
+  font:
+    400 clamp(32px, 9vw, 48px) 'Russo One',
+    sans-serif;
+  color: var(--gold);
+  letter-spacing: 0.1em;
+  user-select: all;
+  -webkit-user-select: all;
+}
+@media (max-width: 395px) {
+  .modes .mode {
+    font-size: 15px;
+    padding-inline: 1px;
+  }
+  dialog[data-screen='online'] .content {
+    padding-inline: 12px;
+  }
+}

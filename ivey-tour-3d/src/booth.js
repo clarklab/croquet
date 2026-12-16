@@ -104,6 +104,13 @@ export function say(group, who) {
   const take = pick(group, who)
   if (take) begin([take])
 }
+export function onlineTaunt(who, rev) {
+  if (!enabled() || sequence?.film) return
+  const lines = quips.taunt
+  const choices = lines.map((_, i) => i).filter((i) => lines[i][0] === who)
+  const i = choices[Math.floor(rev / 2) % choices.length]
+  begin([{ line: lines[i], id: takeId('taunt', i) }])
+}
 export function taunt(who) {
   if (!enabled() || sequence?.film) return
   const a = pick('taunt', who)

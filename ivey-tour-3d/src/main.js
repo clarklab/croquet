@@ -1,3 +1,4 @@
+import { connect, invite, remembered } from './online.js'
 import './style.css'
 import { center, limitSpin, thumbSpin, spinLabel } from './spin.js'
 import { nextCall, cheers } from './celebrations.js'
@@ -44,7 +45,7 @@ const books = ['records-v1', 'precision-v1'].map((key) => ({
     key,
     scores: audio.read(key, {}),
   })),
-  modes = ['Solo', 'Vs CPU', '2 Players']
+  modes = ['Solo', 'Vs CPU', '2 Players', 'Online']
 let precision = audio.read('precision', false) === true,
   best = books[+precision].scores,
   course = 0,
@@ -100,6 +101,7 @@ function modal(id, title, html, closable = true) {
   audio.roll(0)
   booth.pause()
   audio.focusOn(id === 'finish' ? 'finish' : state ? 'pause' : '')
+  if (state && online()) room.prepared(false)
   popup.dataset.screen = screen = id
   hold = drag = null
   popup.innerHTML =
@@ -128,6 +130,12 @@ function close() {
 }
 function back() {
   if (screen === 'finish' || loading) return
+  if (['host', 'lobby'].includes(screen)) {
+    stopOnline()
+    menus()
+    return
+  }
+  if (screen === 'online') stopOnline()
   if (['help', 'confirm', 'restart', 'booth'].includes(screen) && state) pause()
   else close()
 }
@@ -202,26 +210,37 @@ function rules() {
   <button aria-pressed="${!precision}" data-action="club"><i></i>Club <small>Wide hoops</small></button>
   <button aria-pressed="${precision}" data-action="precision"><i></i>Precision <small>Narrow hoops</small></button></div>`
 }
-function menus(records = false) {
+function menus(records = false, hosting = false) {
+  const tabs =
+    '<div class="modes">' +
+    modes
+      .map(
+        (m, i) =>
+          '<button class="mode" aria-pressed="' +
+          (mode === i) +
+          '" data-action="mode' +
+          i +
+          '">' +
+          m +
+          '</button>',
+      )
+      .join('') +
+    '</div>'
+  if (!records && mode === 3) {
+    if (!hosting) return onlineMenu(tabs)
+    return modal(
+      'host',
+      'Host a match',
+      courseList(false) + rules() + btn('Create room', 'create', 'play', true),
+    )
+  }
   modal(
     records ? 'records' : 'play',
     records ? 'Solo records' : 'Set up round',
     records
       ? rules() + progress() + courseList(true) + btn('Back', 'back')
-      : '<div class="modes">' +
-          modes
-            .map(
-              (m, i) =>
-                '<button class="mode" aria-pressed="' +
-                (mode === i) +
-                '" data-action="mode' +
-                i +
-                '">' +
-                m +
-                '</button>',
-            )
-            .join('') +
-          '</div><p>' +
+      : tabs +
+          '<p>' +
           [
             'Make par on all three lawns to win the League Cup.',
             'You play Red. Preston plays Blue. Tap a scene to skip.',
@@ -245,6 +264,7 @@ function help() {
       '<p><strong>06 &nbsp; Control the leave</strong><br>While holding Swing, drag up for topspin or down for backspin. On close hits, topspin carries your ball forward and backspin keeps it near contact. Drag sideways to bend the path and change the rebound. Mix both with a diagonal drag. Return to the center to clear spin. On a keyboard, hold Space and tap the arrow keys to move the dot.</p>' +
       '<p><strong>07 &nbsp; Out of bounds</strong><br>A ball touching the white boundary sits out until its next turn. Play back in from where it went out. There is no extra stroke.</p>' +
       '<p><strong>08 &nbsp; Rivalry</strong><br>In Vs CPU, tap Taunt before a shot to wind up Preston. Tap any scene to skip. Open Pause → Dialogue &amp; scenes to adjust voices and captions or watch any scene in a head-to-head match.</p>' +
+      '<p><strong>09 &nbsp; Online</strong><br>Quick match pairs you on Ivey Manor. Host a room to pick a lawn and share its code. Both players watch each shot. You have two minutes to reconnect in the same tab. Leaving a live round forfeits it.</p>' +
       btn('Got it', 'back', 'check', true),
   )
 }
@@ -315,7 +335,7 @@ function pause() {
       btn('Dialogue &amp; scenes', 'booth', 'sound') +
       btn('How to play', 'help', 'help') +
       (view.lite ? '' : btn('Use light graphics', 'lite')) +
-      btn('Restart round', 'restart') +
+      (online() ? '' : btn('Restart round', 'restart')) +
       btn('Main menu', 'confirm'),
   )
 }
@@ -357,6 +377,8 @@ function showMap() {
   map(popup.querySelector('canvas'), arena, balls, state.turn)
 }
 function menu() {
+  if (room) stopOnline()
+  cancelInput()
   booth.stop()
   resetSlate()
   close()
@@ -419,12 +441,15 @@ function finish(winner) {
           '</b>Best</div>') +
       '</div>' +
       (!mode ? progress() : '') +
-      btn('Next course', 'next', 'play', true) +
+      (online()
+        ? btn('Rematch', 'rematch', 'play', true)
+        : btn('Next course', 'next', 'play', true)) +
       replayButton() +
-      btn('Play again', 'start') +
+      (online() ? '' : btn('Play again', 'start')) +
       btn('Main menu', 'home'),
     false,
   )
+  if (online()) showRematch()
 }
 const introduced = new Set()
 const automatic = () =>
@@ -503,6 +528,7 @@ async function start() {
         }),
       )
     const intro =
+      !online() &&
       !introduced.has(course) &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches
     state = {
@@ -521,15 +547,18 @@ async function start() {
     $('venue').textContent = arena.name + ' · Par ' + arena.par
     home.hidden = true
     game.hidden = false
-    resetShot(true)
+    if (online()) restoreTurn()
+    else resetShot(true)
     carry = 0
     audio.ambience(true, course)
+    if (state.phase === 'end') return
     close()
     if (automatic()) showScene(opening)
     else if (!mode) booth.say('opening')
     request = requestAnimationFrame(frame)
   } catch (e) {
     console.error(e)
+    if (room) stopOnline()
     state = null
     home.hidden = false
     game.hidden = true
@@ -562,12 +591,51 @@ document.addEventListener('click', (e) => {
     return
   }
   if (a.startsWith('mode')) {
+    if (mode === 3 && a !== 'mode3') stopOnline()
     mode = +a.at(-1)
     menus()
     return
   }
   if (a.startsWith('film-')) return playScene(a.slice(5))
   switch (a) {
+    case 'quick':
+      enterRoom({ action: 'quick', course: 0, precision: false })
+      break
+    case 'host':
+      menus(false, true)
+      break
+    case 'create':
+      enterRoom({ action: 'host', course, precision })
+      break
+    case 'join': {
+      const code = $('code').value.trim().toUpperCase()
+      if (!/^[A-Z2-9]{6}$/.test(code)) {
+        $('roomError').textContent = 'Enter all six characters.'
+        break
+      }
+      enterRoom({ action: 'join', code })
+      break
+    }
+    case 'share':
+    case 'copy': {
+      const url = invite(room.match.code)
+      if (a === 'share')
+        navigator.share({ title: 'Pro Croquet League', url }).catch(() => {})
+      else if (navigator.clipboard)
+        navigator.clipboard
+          .writeText(url)
+          .then(
+            () => (button.querySelector('span').textContent = 'Link copied'),
+          )
+          .catch(() => {
+            if ($('netState')) $('netState').textContent = url
+          })
+      else $('netState').textContent = url
+      break
+    }
+    case 'rematch':
+      room?.send('rematch')
+      break
     case 'booth':
       boothMenu()
       break
@@ -582,15 +650,16 @@ document.addEventListener('click', (e) => {
     case 'taunt':
       if (ready() && mode && booth.enabled() && !state.taunted) {
         state.taunted = true
-        showScene('taunt')
+        if (online()) room.send('taunt')
+        else showScene('taunt')
       }
       break
     case 'precision':
     case 'club':
       precision = a === 'precision'
       best = books[+precision].scores
-      audio.write('precision', precision)
-      menus(screen === 'records')
+      if (screen !== 'host') audio.write('precision', precision)
+      menus(screen === 'records', screen === 'host')
       break
     case 'play':
       menus()
@@ -647,7 +716,9 @@ document.addEventListener('click', (e) => {
       modal(
         a,
         a === 'confirm' ? 'Leave round?' : 'Restart round?',
-        '<p>Your progress in this round will be lost.</p>' +
+        (online()
+          ? '<p>Your opponent will win by forfeit.</p>'
+          : '<p>Your progress in this round will be lost.</p>') +
           btn('Keep playing', 'resume', 'play', true) +
           btn(
             a === 'confirm' ? 'Leave round' : 'Restart',
@@ -671,11 +742,26 @@ const active = () => balls[state.turn],
   goal = () => arena.goals[active().next]
 const cpu = () => mode === 1 && state.turn === 1
 const ready = () =>
-  state && !state.movie && !screen && !cpu() && state.phase === 'aim'
+  state &&
+  !state.movie &&
+  !screen &&
+  !cpu() &&
+  playable() &&
+  state.phase === 'aim'
 const player = (i) =>
   i === 1 ? (mode === 1 ? 'CPU' : 'Blue') : mode === 1 ? 'You' : 'Red'
 const winLabel = (i) =>
-  mode === 1 ? (i ? 'Preston wins!' : 'You win!') : player(i) + ' wins!'
+  online()
+    ? room.match.forfeit
+      ? 'Win by forfeit'
+      : i === room.seat
+        ? 'You win!'
+        : player(i) + ' wins!'
+    : mode === 1
+      ? i
+        ? 'Preston wins!'
+        : 'You win!'
+      : player(i) + ' wins!'
 function finishLabel(ball, scorer) {
   if (mode) return winLabel(scorer)
   const difference = arena.par - ball.shots
@@ -770,7 +856,11 @@ function updateStats() {
       balls
         .map((ball, i) => {
           const up = i === state.turn
-          const name = mode === 1 ? player(i) : player(i) + ' · P' + (i + 1)
+          const name = online()
+            ? player(i) + (i === room.seat ? ' · You' : '')
+            : mode === 1
+              ? player(i)
+              : player(i) + ' · P' + (i + 1)
           const progress =
             ball.out && !up
               ? 'Out'
@@ -884,6 +974,10 @@ function incident(s) {
   return null
 }
 function nextTurn() {
+  if (online()) {
+    restoreTurn()
+    return
+  }
   const key = incident(state)
   if (key) {
     state.incident = true
@@ -925,10 +1019,19 @@ function charge(event) {
   state.phaseTime = 0
 }
 function release() {
-  if (state?.phase !== 'charge' || cpu()) return
+  if (state?.phase !== 'charge' || cpu() || !playable()) return
   swingPointer = null
   $('spin').hidden = true
   state.power = Math.max(0.11, state.power)
+  if (online()) {
+    submitted = room.send('shot', {
+      aim: state.aim,
+      power: state.power,
+      ...state.stroke,
+    })
+    if (!submitted) cancelInput()
+    return
+  }
   state.phase = 'hit'
   state.phaseTime = 0
 }
@@ -1015,6 +1118,7 @@ function animate(delta) {
       s.aim += hold.dir * delta * clamp((s.time - hold.start) * 0.7, 0.27, 1.5)
     }
   } else if (s.phase === 'charge') {
+    if (watching() || submitted) return
     // Widen the time available for a controlled release near the target.
     const extra = cpu() ? 0 : 0.19
     const period = 1.48 + extra
@@ -1115,6 +1219,8 @@ function animate(delta) {
 function shotTip(s, b, g) {
   const { guide, phase, power, plan } = s
   const swinging = phase === 'charge' || phase === 'hit'
+  const status = online() && netTip()
+  if (status) return status
   if (cpu()) return swinging ? 'CPU swinging…' : 'CPU lining up…'
   if (!guide.valid) return 'Aim back onto the lawn'
   if (swinging) {
@@ -1145,6 +1251,11 @@ function frame(now) {
   if (!state || state.phase === 'end') return
   request = requestAnimationFrame(frame)
   if (screen || document.hidden) return
+  if (online()) {
+    const planning = state.phase === 'aim' || state.phase === 'charge'
+    room.prepared(planning && !state.movie)
+    if (planning && !submitted && playable()) room.preview(state)
+  }
   const elapsed = clamp((now - last) / 1000, 0, 0.068)
   last = now
   // Present the first pose before starting the recording. In particular,
@@ -1270,17 +1381,25 @@ function frame(now) {
     $('speed').textContent = Math.hypot(b.vx, b.vz).toFixed(1) + ' m/s'
   }
   $('telemetry').hidden = !roll || !!s.reaction
-  swingButton.querySelector('span').textContent = cpu()
-    ? 'CPU turn'
-    : charging
-      ? 'Release to hit'
-      : mode === 2
-        ? player(s.turn) + ' · Hold to swing'
-        : 'Hold to swing'
+  swingButton.querySelector('span').textContent =
+    online() && !playable()
+      ? watching()
+        ? player(state.turn) + ' turn'
+        : submitted
+          ? 'Sending…'
+          : 'Waiting…'
+      : cpu()
+        ? 'CPU turn'
+        : charging
+          ? 'Release to hit'
+          : mode === 2
+            ? player(s.turn) + ' · Hold to swing'
+            : 'Hold to swing'
   swingButton.classList.toggle('pressed', charging)
   swingButton.classList.toggle('local', mode === 2)
   for (const el of $('controls').children)
-    el.disabled = cpu() || roll || (el === swingButton && !guide?.valid)
+    el.disabled =
+      cpu() || !playable() || roll || (el === swingButton && !guide?.valid)
 }
 function aimStep() {
   const base = precision ? 0.003 : 0.009
@@ -1351,7 +1470,13 @@ window.addEventListener('keydown', (e) => {
   if (state.introTime < 2.12) skipIntro()
   const arrowKey = e.code.startsWith('Arrow')
   if (arrowKey || e.code === 'Space' || e.code === 'Escape') e.preventDefault()
-  if (arrowKey && !swingPointer && state.phase === 'charge' && !cpu()) {
+  if (
+    arrowKey &&
+    !swingPointer &&
+    state.phase === 'charge' &&
+    !cpu() &&
+    playable()
+  ) {
     const { x, y } = state.stroke
     const dx = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0
     const dy = e.code === 'ArrowUp' ? 1 : e.code === 'ArrowDown' ? -1 : 0
@@ -1378,9 +1503,232 @@ window.addEventListener('keyup', (e) => {
   if (e.code.startsWith('Arrow')) hold = null
 })
 window.addEventListener('blur', () => {
-  if (!screen && state) pause()
+  if (!screen && state && !online()) pause()
+  else if (online() && !submitted) cancelInput()
 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) endReplay()
-  if (document.hidden && state && !screen) pause()
+  if (document.hidden && state && !screen) {
+    if (online()) {
+      if (!submitted) cancelInput()
+      room.prepared(false)
+    } else pause()
+  }
 })
+
+let room,
+  submitted = false,
+  departed = false
+const online = () => mode === 3 && !!room
+const watching = () => online() && room.seat !== state.turn
+const playable = () => !online() || (room.live && !watching() && !submitted)
+const codeFromLink = () =>
+  /^#join=([A-Z2-9]{6})$/i.exec(location.hash)?.[1].toUpperCase()
+function stopOnline() {
+  room?.stop()
+  room = null
+  submitted = departed = false
+  if (codeFromLink())
+    history.replaceState(null, '', location.pathname + location.search)
+  precision = audio.read('precision', false) === true
+  best = books[+precision].scores
+}
+function onlineMenu(tabs) {
+  modal(
+    'online',
+    'Play online',
+    tabs +
+      '<p class="center">Play a friend or find a rival at Ivey Manor.</p>' +
+      btn('Quick match', 'quick', 'play', true) +
+      '<div class="netHost">' +
+      btn('Host a private match', 'host') +
+      '</div>' +
+      '<div class="netJoin"><label for="code">Have a room code?</label><input id="code" autocapitalize="characters" maxlength="6" autocomplete="off" placeholder="ABC123" spellcheck="false"><button class="btn" data-action="join">Join</button></div><p class="netMessage" id="roomError" role="status"></p>',
+  )
+  const input = $('code')
+  input.value = codeFromLink() || ''
+  input.addEventListener(
+    'input',
+    () => (input.value = input.value.toUpperCase().replace(/[^A-Z2-9]/g, '')),
+  )
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter') popup.querySelector('[data-action=join]').click()
+  }
+  if (input.value) popup.querySelector('[data-action=join]').focus()
+}
+function enterRoom(options) {
+  modal(
+    'lobby',
+    'Online match',
+    '<p class="center" id="netState">Connecting to the lawn…</p>' +
+      btn('Cancel', 'back'),
+    true,
+  )
+  room = connect(options, networkEvent)
+}
+function lobby() {
+  const { code, quick, course, precision } = room.match
+  modal(
+    'lobby',
+    quick ? 'Finding a rival' : 'Your private room',
+    '<p class="center">' +
+      courses[course].name +
+      ' · ' +
+      (precision ? 'Precision' : 'Club') +
+      '</p>' +
+      '<div class="roomCode"><small>Room code</small><b id="roomCode">' +
+      code +
+      '</b></div>' +
+      '<p class="center" id="netState">' +
+      (quick
+        ? 'Looking for another player…'
+        : 'Share the link or code. You play Red.') +
+      '</p>' +
+      btn('Copy invite link', 'copy', 'play', true) +
+      (navigator.share ? btn('Share invite', 'share') : '') +
+      btn('Cancel', 'back'),
+  )
+}
+function showRematch() {
+  const button = popup.querySelector('[data-action=rematch]')
+  if (!button || !room) return
+  const me = room.again[room.seat]
+  button.disabled = departed || room.match.forfeit || me || !room.connected
+  button.querySelector('span').textContent =
+    departed || room.match.forfeit
+      ? 'Opponent left'
+      : !room.connected
+        ? 'Reconnecting…'
+        : me
+          ? 'Waiting for rival…'
+          : room.again[1 - room.seat]
+            ? 'Accept rematch'
+            : 'Rematch'
+}
+function restoreTurn() {
+  const m = room.match
+  for (let i = 0; i < 2; i++)
+    Object.assign(balls[i], structuredClone(m.balls[i]))
+  state.turn = m.turn
+  state.rev = m.rev
+  submitted = false
+  if (m.winner !== null) {
+    state.winner = m.winner
+    state.reaction = null
+    updateStats()
+    finish(m.winner)
+  } else resetShot(true)
+}
+function networkEvent(m) {
+  if (!room) return
+  if (m.type === 'error') {
+    room.stop(false)
+    room = null
+    if (state) menu()
+    mode = 3
+    menus()
+    $('roomError').textContent = m.message
+    return
+  }
+  if (m.type === 'left') {
+    departed = true
+    room.stop(false)
+    showRematch()
+    return
+  }
+  if (m.type === 'status' || m.type === 'offline') {
+    if (!room.live && state?.phase === 'charge' && !submitted) cancelInput()
+    if (m.type === 'offline' && $('netState'))
+      $('netState').textContent = 'Reconnecting…'
+    showRematch()
+    return
+  }
+  if (m.type === 'state') {
+    const match = m.match
+    if (!m.paired) return lobby()
+    if (codeFromLink())
+      history.replaceState(null, '', location.pathname + location.search)
+    if (match.forfeit) {
+      departed = true
+      room.stop(false)
+    }
+    if (!state) {
+      mode = 3
+      course = match.course
+      precision = match.precision
+      best = books[+precision].scores
+      start()
+      return
+    }
+    if (loading) return
+    if (m.shot && match.rev === state.rev + 1) {
+      submitted = false
+      $('spin').hidden = true
+      state.rev = match.rev
+      Object.assign(state, {
+        phase: 'hit',
+        phaseTime: 0,
+        aim: m.shot.aim,
+        power: m.shot.power,
+        stroke: { x: m.shot.x, y: m.shot.y },
+      })
+    } else if (match.rev !== state.rev) {
+      cancelInput()
+      endReplay()
+      if (screen) close()
+      if (state.phase === 'end' && match.winner === null) {
+        state.record = null
+        state.winner = null
+        restoreTurn()
+        last = performance.now()
+        request = requestAnimationFrame(frame)
+      } else restoreTurn()
+    } else if (submitted) {
+      submitted = false
+      cancelInput()
+    }
+    return
+  }
+  if (!state) return
+  if (m.type === 'retry') {
+    submitted = false
+    cancelInput()
+    tell('Try that shot again')
+    return
+  }
+  if (m.rev !== state.rev) return
+  if (m.type === 'taunt') booth.onlineTaunt(m.seat, m.rev)
+  if (
+    m.type === 'preview' &&
+    watching() &&
+    ['aim', 'charge'].includes(state.phase)
+  ) {
+    state.aim = m.aim
+    state.power = m.power
+    state.phase = m.charging ? 'charge' : 'aim'
+    state.swing = 0.14 + 0.73 * m.power
+    $('spin').hidden = !m.charging
+    $('spin').classList.toggle('blue', state.turn === 1)
+    updateSpin({ x: m.x, y: m.y })
+  }
+}
+function netTip() {
+  if (submitted) return 'Sending shot…'
+  if (!room.connected) return 'Reconnecting…'
+  if (!room.online[1 - room.seat])
+    return 'Rival disconnected · Waiting to resume'
+  if (!room.live) return 'Waiting for rival…'
+  if (watching())
+    return (
+      player(state.turn) +
+      (state.phase === 'charge' ? ' is swinging…' : ' is aiming…')
+    )
+  return ''
+}
+if (codeFromLink()) {
+  mode = 3
+  menus()
+} else if (remembered()) {
+  mode = 3
+  enterRoom(remembered())
+}

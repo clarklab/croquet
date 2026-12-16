@@ -5,6 +5,15 @@ let basePath = '/'
 export default defineConfig({
   plugins: [
     {
+      name: 'local-matches',
+      async configureServer(server) {
+        ;(await import('./server/dev.js')).attach(server)
+      },
+      async configurePreviewServer(server) {
+        ;(await import('./server/dev.js')).attach(server)
+      },
+    },
+    {
       name: 'share-card',
       configResolved(config) {
         basePath = config.base

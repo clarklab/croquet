@@ -1,6 +1,6 @@
 # Thomas Ivey's Pro Croquet League
 
-A mobile-first WebGL 2 croquet game with three original lawns. The game runs entirely in the browser. Sound preferences, personal bests and League Cup progress stay on the device.
+A mobile-first WebGL 2 croquet game with three original lawns. Solo, CPU and local multiplayer run in the browser. Online matches use Netlify Server. Sound preferences, personal bests and League Cup progress stay on the device.
 
 <img src="preview/gameplay.jpg" width="31%" alt="Tom aiming at the first hoop"> <img src="preview/replay.jpg" width="31%" alt="Slow motion replay"> <img src="preview/victory.jpg" width="31%" alt="Winning celebration">
 
@@ -23,6 +23,14 @@ On a keyboard, use the left and right arrows to aim, Space to charge and release
 
 In solo play, finish all three lawns at par or better at the same hoop width to win the League Cup and equip the golden mallet. In a CPU or two-player round, red goes first. Red and Blue take one shot each in turn, including after clearing a hoop or hitting the other ball. The scoreboard highlights who is playing. Blue swings automatically in Vs CPU. In 2 Players, pass the device when the turn changes. The first ball to finish wins.
 
+### Online head-to-head
+
+Choose **Play game → Online**. **Quick match** pairs two waiting players on Ivey Manor with Club hoops. **Host a private match** lets you choose the course and hoop width. Share the link or six-character code. The guest taps **Join**. Red starts, and the opening stroke alternates on each accepted rematch.
+
+Each device shows both players’ aim, power, contact point, ball paths and strokes. The score panel marks your color. Tap **Taunt** for a shared voice line. Both players must be on the lawn for the next shot. Returning from a pause or a background tab automatically resumes play. Reopen the same tab within two minutes of a disconnect to recover your seat. Leaving through the menu forfeits an active match. Rooms expire after 12 minutes without a game update.
+
+The client sends shot inputs over a same-origin WebSocket. The server verifies the seat, revision and stroke, runs the shared physics, and saves the result in Netlify Blobs before broadcasting it. Both devices animate that stroke locally and adopt the server’s final positions. Only the invite code is shared. The tab keeps its own random seat secret in session storage.
+
 ### Soundtrack and celebrations
 
 The first menu tap starts “Sunday Doubles,” an original 32-bar instrumental. **Pause → Music** toggles just the soundtrack. **Sound** mutes everything. Listen for the short chime when the meter enters green. The music drops under shots, dialogue and the crowd.
@@ -33,7 +41,7 @@ To regenerate the stereo MP3s in `public/audio`, run `python3 art/score.py` and 
 
 ### Speech and rivalry scenes
 
-In **Vs CPU**, Thomas faces Preston. Each lawn has its own introduction. Knocking a ball away or going out can trigger a confrontation, and each winner gets a different ending. Tap the screen to skip a scene. During a head-to-head round, press **Taunt** or T once per turn for a skippable, two-line exchange. Your aim and shot count are preserved. Both local players can use it. Solo keeps Tom’s shot reactions.
+In **Vs CPU**, Thomas faces Preston. Each lawn has its own introduction. Knocking a ball away or going out can trigger a confrontation, and each winner gets a different ending. Tap the screen to skip a scene. During a local head-to-head round, press **Taunt** or T once per turn for a skippable, two-line exchange. Your aim and shot count are preserved. Both local players can use it. Solo keeps Tom’s shot reactions.
 
 Open **Pause → Dialogue & scenes** to choose voices with captions, voices alone, captions alone or silence, and to switch automatic scenes on or off. In either head-to-head mode, the same menu lets you watch all eight scenes. Gameplay waits for a scene to finish. Ordinary remarks play during the action. Reduced motion skips automatic scenes. Both graphics modes animate the 3D cast. Captions stay available if audio is muted or a clip fails.
 
@@ -61,7 +69,9 @@ The game needs an HTTP server. For a local production preview run `npm run build
 
 For the shared site, keep the Netlify base at the repository root. The root netlify.toml builds both games into `public`, preserving the original at `/` and placing this version at `/3d/`.
 
-For a separate 3D-only site, use `ivey-tour-3d` as the base directory, build with `npm run build` and publish `dist` relative to that base.
+Online play needs the root `package.json`, lockfile and `netlify/server/index.mjs`. The server handles only `/api/croquet` and scales to one small instance so both sockets share a live room. See [Netlify Server configuration](https://docs.netlify.com/build/server/configuration/) and [WebSockets](https://docs.netlify.com/build/server/real-time/). Keep the repository root as the Netlify base for this setup. Vite dev and preview use the same game server with an in-memory store. Run `node tests/online.js` against Vite for a two-browser round. Add `QUICK=1` to test the queue on an isolated deployment, or `GL=1` to pair WebGL with light graphics.
+
+For a separate static 3D-only site without online matches, use `ivey-tour-3d` as the base directory, build with `npm run build` and publish `dist` relative to that base.
 
 The build uses Netlify's URL variable for absolute Open Graph and Twitter image links. Set SITE_URL to the public origin to override it. The included 1200 × 630 card is at /social.jpg.
 

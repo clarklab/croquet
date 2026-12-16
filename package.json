@@ -1,0 +1,8 @@
+{
+  "name": "croquet-league-server",
+  "private": true,
+  "dependencies": {
+    "@netlify/blobs": "^11.1.13",
+    "@netlify/server": "^0.2.1"
+  }
+}
