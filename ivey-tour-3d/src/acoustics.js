@@ -217,7 +217,31 @@ function birds(data) {
   }
 }
 
+// A short swish collapsing into a pitched drum and a spray of bright sparks.
+// The transient lands with the impact frame of the title graphic.
+function slam(data, side) {
+  let air = 0
+  for (let i = 0; i < data.length; i++) {
+    const t = i / rate - 0.1
+    air += (noise() - air) * 0.51
+    data[i] = air * 0.55 * Math.exp(-Math.abs(t) * 16)
+    if (t < 0) continue
+    data[i] +=
+      Math.sin(tau * (68 * t + 2.15 * (1 - Math.exp(-t * 49)))) *
+      Math.exp(-t * 10)
+  }
+  for (let i = 0; i < 9; i++) {
+    ring(
+      data,
+      [1175, 1480, 1760, 2349][i % 4],
+      0.061,
+      0.091,
+      0.135 + 0.024 * i + 0.009 * side * noise(),
+    )
+  }
+}
 const recipes = {
+  slam: [0.73, slam, true],
   keys: [2.5, keys, true],
   gallery: [2, applause, true],
   roll: [2.3, (x) => turf(x, false), false, true],

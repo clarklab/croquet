@@ -38,7 +38,7 @@ try {
     const decode = AudioContext.prototype.decodeAudioData
     AudioContext.prototype.decodeAudioData = async function (bytes) {
       const b = await decode.call(this, bytes)
-      decoded.add(b)
+      if (b.numberOfChannels === 1) decoded.add(b)
       return b
     }
     window.recordings = []

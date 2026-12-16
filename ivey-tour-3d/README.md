@@ -23,6 +23,14 @@ On a keyboard, use the left and right arrows to aim, Space to charge and release
 
 In solo play, finish all three lawns at par or better at the same hoop width to win the League Cup and equip the golden mallet. In a CPU or two-player round, red goes first. Red and Blue take one shot each in turn, including after clearing a hoop or hitting the other ball. The scoreboard highlights who is playing. Blue swings automatically in Vs CPU. In 2 Players, pass the device when the turn changes. The first ball to finish wins.
 
+### Soundtrack and celebrations
+
+The first menu tap starts “Sunday Doubles,” an original 32-bar instrumental. **Pause → Music** toggles just the soundtrack. **Sound** mutes everything. Listen for the short chime when the meter enters green. The music drops under shots, dialogue and the crowd.
+
+A hoop triggers a team-colored **YEAH!** burst. The final peg adds a second wave of confetti and a louder cheer. Both renderers share the animation. Reduced motion replaces it with a still badge.
+
+To regenerate the two stereo MP3s in `public/audio`, run `python3 art/score.py` with NumPy, SciPy and FFmpeg installed. The normal build uses the checked-in recordings. With the development server running, use `node tests/encore.js` for a full round, `LITE=1` for light graphics and `REDUCE=1` for reduced motion.
+
 ### Speech and rivalry scenes
 
 In **Vs CPU**, Thomas faces Preston. Each lawn has its own introduction. Knocking a ball away or going out can trigger a confrontation, and each winner gets a different ending. Tap the screen to skip a scene. During a head-to-head round, press **Taunt** or T once per turn for a comeback. Both local players can use it. Solo keeps Tom’s shot reactions.

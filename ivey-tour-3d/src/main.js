@@ -1,4 +1,5 @@
 import './style.css'
+import { encore, clearEncore, finaleDuration } from './encore.js'
 import { updateGuide } from './guide.js'
 import { waitingSpot } from './match.js'
 import {
@@ -95,6 +96,7 @@ showTitle(unlocked())
 function modal(id, title, html, closable = true) {
   audio.roll(0)
   booth.pause()
+  audio.focusOn(id === 'finish' ? 'finish' : state ? 'pause' : '')
   popup.dataset.screen = screen = id
   hold = drag = null
   popup.innerHTML =
@@ -117,6 +119,7 @@ function modal(id, title, html, closable = true) {
 function close() {
   screen = ''
   popup.close()
+  audio.focusOn('')
   booth.resume()
   last = performance.now()
 }
@@ -255,6 +258,7 @@ function endReplay() {
   if (screen !== 'replay') return
   cancelAnimationFrame(replayFrameId)
   screen = previousScreen
+  audio.focusOn(screen === 'finish' ? 'finish' : 'pause')
   $('replay').hidden = true
   $('hud').hidden = false
   audio.roll(0)
@@ -267,6 +271,7 @@ function replay() {
   previousScreen = screen
   screen = 'replay'
   popup.close()
+  audio.focusOn('stroke')
   $('hud').hidden = true
   $('replay').hidden = false
   $('replay').focus()
@@ -303,6 +308,7 @@ function pause() {
         'audio',
         audio.enabled ? 'sound' : 'mute',
       ) +
+      btn(audio.music ? 'Music on' : 'Music off', 'music', 'music') +
       btn('Dialogue &amp; scenes', 'booth', 'sound') +
       btn('How to play', 'help', 'help') +
       (view.lite ? '' : btn('Use light graphics', 'lite')) +
@@ -360,6 +366,7 @@ function menu() {
   showTitle(unlocked())
 }
 function finish(winner) {
+  clearEncore()
   if (automatic() && !state.finale) {
     state.finale = true
     showScene(winner ? 'blueWins' : 'redWins', () => finish(winner))
@@ -591,6 +598,10 @@ document.addEventListener('click', (e) => {
     case 'map':
       showMap()
       break
+    case 'music':
+      audio.toggleMusic()
+      pause()
+      break
     case 'audio':
       audio.toggle()
       soundIcon()
@@ -661,7 +672,15 @@ const player = (i) =>
   i === 1 ? (mode === 1 ? 'CPU' : 'Blue') : mode === 1 ? 'You' : 'Red'
 const winLabel = (i) =>
   mode === 1 ? (i ? 'Preston wins!' : 'You win!') : player(i) + ' wins!'
+function finishLabel(ball, scorer) {
+  if (mode) return winLabel(scorer)
+  const difference = arena.par - ball.shots
+  if (difference === 0) return 'On par!'
+  return difference > 0 ? difference + ' under par!' : ball.shots + ' strokes'
+}
 function resetShot(first = false) {
+  state.encore = null
+  clearEncore()
   replaceBall(active(), balls[1 - state.turn])
   const b = active(),
     g = goal(),
@@ -784,6 +803,7 @@ function tell(msg, duration = 1.2) {
 function hitEvent(type, b, v) {
   if (state.winner !== null) return
   if (type === 'out') {
+    audio.effect('out')
     state.wentOut = true
     state.exitBall = balls.indexOf(b)
     tell(
@@ -796,23 +816,27 @@ function hitEvent(type, b, v) {
   }
   audio.effect(type, v)
   if (type === 'peg' || type === 'hoop') {
-    if (type === 'peg') {
-      view.burst(b, state.time)
-      state.winner = balls.indexOf(b)
+    const scorer = balls.indexOf(b)
+    const final = type === 'peg'
+    const name = mode === 1 && scorer ? 'Preston' : player(scorer)
+    const result = final
+      ? finishLabel(b, scorer)
+      : (mode ? name + ' · ' : '') + 'Hoop ' + b.next + ' cleared!'
+    state.encore = {
+      start: state.time,
+      label: result,
+      final,
+      blue: scorer === 1,
+    }
+    tell(result, final ? 2 : 1.2)
+    if (final) {
+      if (!reduced.matches) view.burst(b, state.time)
+      state.winner = scorer
       state.winTime = state.time
       if (!automatic())
-        booth.say(mode ? (state.winner ? 'blueWin' : 'redWin') : 'soloWin')
-      tell('Peg hit!', 2)
-    } else {
-      if (b === active()) state.passed = true
-      else state.helped = true
-      tell(
-        (b !== active() ? player(balls.indexOf(b)) + ' · ' : '') +
-          'Hoop ' +
-          b.next +
-          ' cleared!',
-      )
-    }
+        state.winLine = mode ? (scorer ? 'blueWin' : 'redWin') : 'soloWin'
+    } else if (b === active()) state.passed = true
+    else state.helped = true
     updateStats()
   }
   if (type === 'roquet' && !state.roquet) {
@@ -925,7 +949,13 @@ function animate(delta) {
   s.phaseTime += delta
   if (s.reaction) {
     s.reaction.age += delta
-    if (view.lite || s.reaction.age >= s.reaction.duration) exitReaction()
+    const waitForLine =
+      s.winner !== null &&
+      !automatic() &&
+      booth.busy() &&
+      s.time - s.winTime < 4.5
+    if (view.lite || (s.reaction.age >= s.reaction.duration && !waitForLine))
+      exitReaction()
     return
   }
   if (s.phase === 'aim') {
@@ -957,12 +987,20 @@ function animate(delta) {
     const t = period - Math.abs(period - (s.phaseTime % (period * 2)))
     const start = 1.48 * s.lo,
       end = 1.48 * s.hi + extra
+    const before = s.power
     s.power =
       t <= start
         ? t / 1.48
         : t >= end
           ? (t - extra) / 1.48
           : s.lo + ((s.hi - s.lo) * (t - start)) / (end - start)
+    if (
+      !cpu() &&
+      s.power >= s.lo &&
+      s.power <= s.hi &&
+      (before < s.lo || before > s.hi)
+    )
+      audio.effect('zone')
     s.swing = 0.14 + s.power * 0.73
     if (cpu() && (s.power >= s.bot.power || s.phaseTime >= 1.48)) {
       s.power = s.bot.power
@@ -1024,11 +1062,16 @@ function animate(delta) {
     }
     carry %= dt
     audio.roll(Math.max(...balls.map((a) => Math.hypot(a.vx, a.vz))))
+    // Leave the first beat to the crowd before the winner speaks.
+    if (s.winLine && s.time - s.winTime >= 0.49) {
+      booth.say(s.winLine)
+      s.winLine = null
+    }
     if (s.winner !== null && s.time - s.winTime > 0.96) {
       if (s.winner === s.turn) cutaway('win')
       if (
         !s.reaction &&
-        s.time - s.winTime > 1.45 &&
+        s.time - s.winTime > (reduced.matches ? 1.45 : finaleDuration) &&
         (!booth.busy() || automatic() || s.time - s.winTime > 4.5)
       )
         finish(s.winner)
@@ -1116,6 +1159,7 @@ function frame(now) {
   const label = $('target'),
     roll = s.phase === 'roll' || s.phase === 'end',
     charging = s.phase === 'charge'
+  audio.focusOn(charging || s.phase === 'hit' || roll ? 'stroke' : '')
   const guide = s.guide
   const other = balls[1 - s.turn]
   $('tactics').hidden = roll || cpu()
@@ -1179,6 +1223,8 @@ function frame(now) {
     $('fill').style.width = $('mark').style.left = s.power * 100 + '%'
     $('tip').textContent = shotTip(s, b, g)
   }
+  encore(s.encore, s.time, s.reaction, reduced.matches)
+  $('toast').classList.toggle('scored', s.toast === s.encore?.label)
   $('reaction').hidden = !s.reaction || s.phase === 'end'
   $('toast').textContent =
     !s.reaction &&
