@@ -81,10 +81,10 @@ export function field(index, precision = false) {
 // sx and sz are the surface speeds produced by forward spin (R * omega)
 // in lawn coordinates. In pure rolling these match the centre's velocity.
 // Solid sphere inertia 2/5 mR² makes sliding friction change spin 2.5 times
-// faster than it changes linear speed. The mallet catches just above centre.
+// faster than it changes linear speed. Turf erases the initial spin over the skid.
 const inertiaRatio = 2.5,
   slipDrag = 5.4,
-  startSpin = 0.34,
+  startSpin = { stop: -0.38, drive: 0.16, follow: 1.18 },
   speedDrag = 0.13
 
 export function newBall(p) {
@@ -99,6 +99,7 @@ export function newBall(p) {
     crossing: 0,
     next: 0,
     shots: 0,
+    out: false,
   }
 }
 
@@ -108,7 +109,7 @@ function stopTime(speed) {
   return Math.log1p((speed * speedDrag) / DRAG) / speedDrag
 }
 
-function launchSpeed(range) {
+function launchSpeed(range, spinRatio) {
   if (range <= 0) return 0
   // Invert the continuous skid + roll curve once at impact, leaving the
   // distance meter and CPU predictions independent of frame rate.
@@ -116,8 +117,9 @@ function launchSpeed(range) {
     hi = 12
   for (let i = 0; i < 32; i++) {
     const v = (lo + hi) * 0.5
-    const skidTime = (v * (1 - startSpin)) / ((1 + inertiaRatio) * slipDrag)
-    const u = v - slipDrag * skidTime
+    const slipTime = (v * (1 - spinRatio)) / ((1 + inertiaRatio) * slipDrag)
+    const skidTime = Math.abs(slipTime)
+    const u = v - slipDrag * slipTime
     const skid = (v + u) * skidTime * 0.5
     const roll = (u - DRAG * stopTime(u)) / speedDrag
     if (skid + roll < range) lo = v
@@ -126,13 +128,41 @@ function launchSpeed(range) {
   return (lo + hi) * 0.5
 }
 
-export function strike(b, aim, power) {
-  const speed = launchSpeed(MAX * clamp(power, 0, 1) ** 2)
+// A boundary ball waits outside play until its next stroke. If another
+// ball has stopped on the replacement spot, slide along the same line to
+// the nearest free point in contact, including near a corner.
+const xEdge = bounds[0] - R,
+  zEdge = bounds[1] - R
+export function replaceBall(b, other) {
+  if (!b.out || !other || other.out || distance(b, other) >= 2 * R) return
+  const side = Math.abs(b.x) >= xEdge - 1e-8
+  const axis = side ? 'z' : 'x'
+  const edge = side ? zEdge : xEdge
+  const offset = side ? b.x - other.x : b.z - other.z
+  const gap = Math.sqrt((2 * R) ** 2 - offset ** 2)
+  const shift = b[axis] < other[axis] ? -gap : gap
+  b[axis] =
+    other[axis] + (Math.abs(other[axis] + shift) <= edge ? shift : -shift)
+}
+export function canEnter(b, aim) {
+  return (
+    !b.out ||
+    ((Math.abs(b.x) < xEdge - 1e-8 || b.x * Math.sin(aim) < -1e-8) &&
+      (Math.abs(b.z) < zEdge - 1e-8 || b.z * Math.cos(aim) > 1e-8))
+  )
+}
+
+export function strike(b, aim, power, stroke = 'drive') {
+  if (!canEnter(b, aim)) return false
+  b.out = false
+  const ratio = startSpin[stroke]
+  const speed = launchSpeed(MAX * clamp(power, 0, 1) ** 2, ratio)
   b.vx = Math.sin(aim) * speed
   b.vz = -Math.cos(aim) * speed
-  b.sx = b.vx * startSpin
-  b.sz = b.vz * startSpin
+  b.sx = b.vx * ratio
+  b.sz = b.vz * ratio
   b.shots++
+  return true
 }
 export function powerFor(d) {
   return Math.sqrt(clamp(d / MAX, 0, 1))
@@ -285,7 +315,7 @@ function firstImpact(posts, balls, paths) {
       }
     }
   }
-  if (balls.length === 2) {
+  if (balls.length === 2 && !balls[0].out && !balls[1].out) {
     const [a, b] = balls,
       [u, v] = paths
     const f = circleTime(a.x - b.x, a.z - b.z, u.dx - v.dx, u.dz - v.dz, 2 * R)
@@ -295,31 +325,38 @@ function firstImpact(posts, balls, paths) {
 }
 
 function rebound({ a, b, post, nx, nz }, goals, events) {
-  // Normal points into the lawn, or from the other ball toward a.
-  if (post || b) {
-    const other = post || b
-    const d = distance(a, other)
-    nx = (a.x - other.x) / d
-    nz = (a.z - other.z) / d
-    const shift = (R + (post ? post.r : R) - d + 1e-7) / (b ? 2 : 1)
-    a.x += nx * shift
-    a.z += nz * shift
-    if (b) {
-      b.x -= nx * shift
-      b.z -= nz * shift
-    }
+  if (!post && !b) {
+    const speed = Math.hypot(a.vx, a.vz)
+    a.x = nx ? -nx * xEdge : clamp(a.x, -xEdge, xEdge)
+    a.z = nz ? -nz * zEdge : clamp(a.z, -zEdge, zEdge)
+    a.vx = a.vz = a.sx = a.sz = 0
+    a.out = true
+    events('out', a, speed)
+    return
+  }
+  // Normal points from the post or the other ball toward a.
+  const other = post || b
+  const d = distance(a, other)
+  nx = (a.x - other.x) / d
+  nz = (a.z - other.z) / d
+  const shift = (R + (post ? post.r : R) - d + 1e-7) / (b ? 2 : 1)
+  a.x += nx * shift
+  a.z += nz * shift
+  if (b) {
+    b.x -= nx * shift
+    b.z -= nz * shift
   }
   const speed = ((b?.vx ?? 0) - a.vx) * nx + ((b?.vz ?? 0) - a.vz) * nz
-  const bounce = b ? 0.94 : post ? 0.72 : 0.62
+  const bounce = b ? 0.94 : 0.72
   const impulse = ((1 + bounce) * Math.max(speed, 0)) / (b ? 2 : 1)
   // Ground contact couples some of the incoming roll into the rebound.
   // Keep the rest as slip. A glancing contact preserves tangential motion.
   const incoming = ((b?.sx ?? 0) - a.sx) * nx + ((b?.sz ?? 0) - a.sz) * nz
-  // At near-rest, slip can try to push a touching ball back into a rail
+  // At near-rest, slip can try to push a touching ball back into a post
   // even as its centre moves away. Dissipate that spin at zero-time contact.
   const transfer =
     impulse > 0
-      ? Math.min(impulse * 0.67, Math.max(0, incoming) * (b ? 0.65 : 1.08))
+      ? Math.min(impulse * 0.67, Math.max(0, incoming) * (b ? 0.5 : 1.08))
       : Math.max(0, incoming) / (b ? 2 : 1)
   a.vx += impulse * nx
   a.vz += impulse * nz
@@ -337,7 +374,7 @@ function rebound({ a, b, post, nx, nz }, goals, events) {
   if (post?.peg && goals[a.next]?.peg) {
     a.next++
     events('peg', a, speed)
-  } else events(post ? 'post' : 'bank', a, speed)
+  } else events('post', a, speed)
 }
 
 function advance(b, path, t, goals, events) {
@@ -381,7 +418,7 @@ function advance(b, path, t, goals, events) {
 export function step(field, balls, events = () => {}) {
   let remaining = dt
   // Continue the unused fraction of the step after an impact, including
-  // double contacts at a corner. Bound iterations for tightly pinned balls.
+  // a post rebound into another ball. Bound iterations for tightly pinned balls.
   for (let i = 0; i < 6 && remaining > 0; i++) {
     const paths = balls.map((b) => motion(b, remaining))
     const hit = firstImpact(field.posts, balls, paths)
@@ -404,27 +441,47 @@ export function computer(field, balls) {
   // Simulate a fan of shots to find a route around blockers and bad angles.
   let best = -Infinity,
     result
-  for (let i = 0; i < 33; i++) {
+  const other = balls[0],
+    rivalGoal = field.goals[other.next]
+  const gap = distance(b, other)
+  const threat =
+    !other.out && rivalGoal && gap < 5 && distance(other, rivalGoal) < 3.5
+  for (let i = 0; i < (threat ? 39 : 33); i++) {
     const offset = i ? Math.ceil(i / 2) ** 1.7 * 0.011 * (i % 2 ? 1 : -1) : 0
-    const aim = angle + offset
-    const power = powerFor(d + (target === g ? 0.75 : 0) + (i % 3) * 0.35)
+    // Contest a close approach with full and cut clearances. The CPU must
+    // still account for its own leave and avoid helping Red run a hoop.
+    const clear = i >= 33
+    const aim = clear
+      ? direction(b, other) + Math.asin(R / gap) * [0, -1, 1][i % 3]
+      : angle + offset
+    const stroke = clear ? (i < 36 ? 'stop' : 'follow') : 'drive'
+    const power = clear
+      ? powerFor(gap + 6)
+      : powerFor(d + (target === g ? 0.75 : 0) + (i % 3) * 0.35)
     const test = balls.map((ball) => ({ ...ball, rotation: null }))
     const t = test[1]
-    strike(t, aim, power)
+    if (!strike(t, aim, power, stroke)) continue
     for (let j = 0; j < 1300 && step(field, test); j++);
     const next = field.goals[t.next]
+    const clearance = threat
+      ? 0.85 *
+        Math.min(6, distance(test[0], rivalGoal) - distance(other, rivalGoal))
+      : 0
     const score =
+      clearance +
       (t.next - b.next) * 30 -
+      (t.out ? 5 : 0) -
       (next ? distance(t, next) + (suggestion(t, next) === next ? 0 : 3) : 0) -
       (test[0].next - balls[0].next) * 50
     if (score > best) {
       best = score
-      result = { aim, power }
+      result = { aim, power, stroke }
     }
   }
   // In Precision a five-metre approach has only 38 mm to spare on each side.
   const spread = field.precision && !g.peg ? Math.min(0.084, 0.106 / d) : 0.084
-  result.aim += (Math.random() - 0.5) * spread
+  const varied = result.aim + (Math.random() - 0.5) * spread
+  if (canEnter(b, varied)) result.aim = varied
   result.power = clamp(result.power + (Math.random() - 0.5) * 0.09, 0.08, 1)
   return result
 }

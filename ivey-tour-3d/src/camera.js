@@ -13,6 +13,8 @@ export function cameraRig() {
     z,
     slide = 0,
     chase = 0,
+    lift = 0,
+    widen = 0,
     pan = 0
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
   return (state, balls, aspect, height, elapsed) => {
@@ -45,7 +47,7 @@ export function cameraRig() {
     yaw += wrap(aim - yaw) * (1 - Math.exp(-elapsed * 10))
     x += (tx - x) * lag
     z += (tz - z) * lag
-    // Bound lag after a change of turn or a fast bank off a rail.
+    // Bound lag after a change of turn or a fast clearance.
     const gap = Math.hypot(x - tx, z - tz)
     if (gap > 1.25) {
       x = tx + ((x - tx) * 1.25) / gap
@@ -53,6 +55,16 @@ export function cameraRig() {
     }
     slide +=
       ((rolling ? 0 : state.power) - slide) * (1 - Math.exp(-elapsed * 6))
+    // Lift the sightline so the paths behind both balls are readable.
+    const targetDistance = other ? Math.hypot(other.x - b.x, other.z - b.z) : 0
+    const high = rolling
+      ? 0
+      : state.guide?.target
+        ? clamp(1.18 - targetDistance * 0.14, 0.17, 1)
+        : b.out
+          ? 0.23
+          : 0
+    lift += (high - lift) * (1 - Math.exp(-elapsed * 7))
     const mix = (a, b) => a + (b - a) * chase
     const duel = vertical && balls.length === 2
     const pull =
@@ -60,15 +72,25 @@ export function cameraRig() {
         duel ? 3.64 : vertical ? 3.34 : 3.07,
         1.16 + Math.min(speed, 5) * 0.042,
       ) +
-      slide * 0.27
-    const shift = mix(duel ? 0.54 : vertical ? 0.72 : 1.18, 0.16)
-    const y = mix(vertical ? 1.77 : 1.41, 0.54 + Math.min(speed, 5) * 0.023)
-    const fov = mix(duel ? 61 : vertical ? 58 : 51, 47)
+      slide * 0.27 -
+      lift * 1.26
+    const shift = -0.26 * lift + mix(duel ? 0.54 : vertical ? 0.72 : 1.18, 0.16)
+    const y =
+      lift * 3.28 +
+      mix(vertical ? 1.77 : 1.41, 0.54 + Math.min(speed, 5) * 0.023)
+    // On phones, allow more width for the two branches of a cut. Use
+    // the angle alone to keep the lens steady as the power bar cycles.
+    const spread =
+      duel && state.guide?.target ? 6 + 14 * smooth(state.guide.cut / 32) : 0
+    widen += (spread - widen) * (1 - Math.exp(-elapsed * 8))
+    const fov = widen + mix(duel ? 61 : vertical ? 58 : 51, 47)
     const offset = mix(
       duel ? 0.136 : vertical ? 0.232 : 0.228,
       Math.atan2(shift, pull) - 0.016,
     )
-    const pitch = mix(vertical ? (short ? 0.325 : 0.23) : 0.166, 0.185)
+    const pitch =
+      lift * (short ? 0.574 : vertical ? 0.675 : 0.76) +
+      mix(vertical ? (short ? 0.325 : 0.23) : 0.166, 0.185)
     const sin = Math.sin(yaw),
       cos = Math.cos(yaw)
     return {

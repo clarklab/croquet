@@ -1307,3 +1307,126 @@ dialog[data-screen='play'] p {
     top: max(calc(120px + env(safe-area-inset-top)), 16%);
   }
 }
+
+#tactics {
+  position: absolute;
+  display: flex;
+  gap: 9px;
+  top: calc(max(22px, env(safe-area-inset-top)) + 76px);
+  left: max(24px, env(safe-area-inset-left));
+}
+#tactics.duel {
+  top: calc(max(22px, env(safe-area-inset-top)) + 96px);
+}
+#strokes,
+#opponent {
+  border: 1px solid #c2def299;
+  background: #061735ed;
+  border-radius: 6px;
+  box-shadow: 0 2px 0 #010d23;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+}
+#strokes {
+  width: min(248px, 100vw - 135px);
+}
+#tactics button {
+  font:
+    italic 800 18px 'Barlow Condensed',
+    sans-serif;
+  text-transform: uppercase;
+  min-height: 32px;
+}
+#strokes button {
+  flex: 1;
+  border-radius: 3px;
+}
+#strokes [aria-pressed='true'] {
+  color: #061735;
+  background: linear-gradient(#ffed7d, #ffbc0c);
+}
+#opponent {
+  width: 106px;
+  justify-content: center;
+  gap: 6px;
+}
+#opponent::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow:
+    inset 1px 2px 4px #fffc,
+    0 1px 1px #000;
+  background: #255bff;
+}
+#opponent.red::before {
+  background: #ef1728;
+}
+#opponent:disabled {
+  color: #bdd0e6;
+}
+@media (max-width: 620px), (max-height: 550px) {
+  #tactics {
+    left: max(12px, env(safe-area-inset-left));
+    top: calc(max(12px, env(safe-area-inset-top)) + 66px);
+  }
+  #tactics.duel {
+    top: calc(max(12px, env(safe-area-inset-top)) + 92px);
+  }
+  #opponent {
+    width: 101px;
+  }
+  #tactics button {
+    font-size: 16px;
+  }
+}
+@media (max-width: 374px), (max-height: 550px) {
+  #tactics.duel {
+    top: calc(max(12px, env(safe-area-inset-top)) + 81px);
+  }
+  #tactics button {
+    font-size: 15px;
+  }
+}
+@media (orientation: portrait) {
+  #tactics:not([hidden]) ~ #toast {
+    top: calc(176px + env(safe-area-inset-top));
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  #tactics {
+    gap: 5px;
+  }
+  #strokes {
+    width: 185px;
+  }
+  #opponent {
+    width: 87px;
+  }
+  #tactics button {
+    min-height: 27px;
+  }
+}
+#target.cut {
+  top: calc(max(22px, env(safe-area-inset-top)) + 146px);
+  left: max(24px, env(safe-area-inset-left));
+  transform: none;
+  font-size: 18px;
+}
+#target.cut::after {
+  display: none;
+}
+@media (max-width: 620px), (max-height: 550px) {
+  #target.cut {
+    left: max(12px, env(safe-area-inset-left));
+    top: calc(max(12px, env(safe-area-inset-top)) + 142px);
+    font-size: 16px;
+  }
+}
+@media (max-width: 374px), (max-height: 550px) {
+  #target.cut {
+    top: calc(max(12px, env(safe-area-inset-top)) + 128px);
+  }
+}

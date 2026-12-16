@@ -1,5 +1,5 @@
 import { spectatorVisible } from './match.js'
-import { R, HALF, POST, move, distance, clamp, MAX, wrap } from './physics.js'
+import { R, HALF, POST, move, distance, clamp, wrap } from './physics.js'
 import { cameraRig, visibility } from './camera.js'
 import { roundel, crownColor } from './markings.js'
 import { grassLayer, enamelBall } from './software.js'
@@ -95,7 +95,7 @@ export function lawnView(canvas, field, balls, champion) {
       }
     }
     grass(c, w, h, horizon, lens, eye)
-    // Trim rails to the near plane.
+    // Trim lines to the near plane.
     function segment(a, b, col, width) {
       let p = project(a),
         q = project(b)
@@ -130,28 +130,25 @@ export function lawnView(canvas, field, balls, champion) {
       segment({ x: 9 * i, z: -13 }, { x: 9 * i, z: 13 }, '#f3e9cb', 0.09)
       segment({ z: 13 * i, x: -9 }, { z: 13 * i, x: 9 }, '#f3e9cb', 0.09)
     }
-    if (!roll) {
-      const charge = s.phase === 'charge' || s.phase === 'hit'
-      const range = charge
-        ? MAX * s.power ** 2
-        : Math.max(2, distance(ball, goal) + 0.43)
-      for (let i = 0.21; i < range; i += 0.135 + 0.029 * i) {
-        const a = move(ball, s.aim, i)
-        if (Math.abs(a.x) > 9 || Math.abs(a.z) > 13) break
-        const p = project(a, 0.021)
-        const r = p.k * (0.024 + i * 0.004)
-        oval(p, r, r * 0.46, s.locked ? '#fff45a' : '#fff')
+    if (s.guide) {
+      for (const dot of s.guide.dots) {
+        const p = project(dot, 0.022)
+        if (p.d < 0.25) continue
+        const r = p.k * dot.r
+        if (dot.split) oval(p, r * 1.24, r * 0.68, '#fffef5')
+        oval(p, r, r * 0.55, dot.color)
       }
-      if (charge) {
-        const end = project(move(ball, s.aim, range))
-        oval(end, end.k * 0.145, end.k * 0.06, '#ffd53566')
-        c.strokeStyle = '#ffdc36'
-        c.lineWidth = 2
+      for (const ring of s.guide.rings) {
+        const p = project(ring, 0.014)
+        if (p.d < 0.25) continue
+        oval(p, p.k * 0.14, p.k * 0.067, ring.color + '33')
+        c.strokeStyle = ring.color
+        c.lineWidth = Math.max(2, p.k * 0.036)
         c.stroke()
       }
     }
     const origin = roll ? s.origin : ball
-    const objects = [...field.goals, ...balls]
+    const objects = [...field.goals, ...balls.filter((_, i) => i !== s.parked)]
     if (
       waiting?.naturalWidth &&
       spectatorVisible(s.waiting, origin, s.aim, balls)

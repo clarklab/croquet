@@ -4,6 +4,8 @@ import {
   field,
   newBall,
   strike,
+  replaceBall,
+  canEnter,
   step,
   computer,
   direction,
@@ -42,11 +44,21 @@ test('head-on contact transfers most of the velocity', () => {
   assert.deepEqual(run(empty, [a, b]), ['roquet'])
   assert.ok(a.z > 1 && b.z < -2)
 })
-test('rail rebounds lose energy', () => {
+test('a ball touching the boundary stops at its exit point until played inward', () => {
   const a = newBall({ x: 8, z: 0 })
   strike(a, Math.PI / 2, powerFor(8))
-  assert.deepEqual(run(empty, [a]), ['bank'])
-  assert.ok(a.x < 8 && a.x > 6)
+  assert.deepEqual(run(empty, [a]), ['out'])
+  close(a.x, bounds[0] - R)
+  close(a.z, 0)
+  assert.ok(a.out)
+  assert.equal(strike(a, Math.PI / 2, 1), false)
+  assert.equal(canEnter(a, 0), false)
+  assert.equal(a.shots, 1)
+  assert.ok(strike(a, -Math.PI / 2, powerFor(1)))
+  assert.deepEqual(run(empty, [a]), [])
+  assert.equal(a.out, false)
+  close(a.x, bounds[0] - R - 1)
+  assert.equal(a.shots, 2)
 })
 test('posts reject an off-center strike, the opening scores in either direction', () => {
   const f = field(0)
@@ -93,8 +105,8 @@ for (const precision of [false, true])
       Math.random = () => (seed = Math.imul(48271, seed) >>> 0) / 4294967296
       try {
         while (b.shots < 28 && b.next < f.goals.length) {
-          let { aim, power } = computer(f, [a, b])
-          strike(b, aim, power)
+          let { aim, power, stroke } = computer(f, [a, b])
+          strike(b, aim, power, stroke)
           run(f, [a, b])
         }
         assert.equal(b.next, f.goals.length)
@@ -201,7 +213,7 @@ test('a glancing roquet separates the balls, transfers roll and dissipates energ
   close(Math.hypot(...b.rotation), 1)
 })
 
-test('a ball can settle against a rail despite residual spin', () => {
+test('a ball can stop on the boundary despite residual spin', () => {
   const b = newBall({ x: bounds[0] - R, z: 0 })
   b.vx = -0.001
   b.sx = 0.5
@@ -211,14 +223,17 @@ test('a ball can settle against a rail despite residual spin', () => {
   assert.equal(b.sx, 0)
 })
 
-test('simultaneous corner hits rebound on both axes in the same step', () => {
+test('a corner counts as one exit and requires both edges to be cleared', () => {
   const a = newBall({ x: bounds[0] - R - 0.01, z: bounds[1] - R - 0.01 })
   strike(a, Math.PI * 0.75, 1)
   const events = []
   step(empty, [a], (kind) => events.push(kind))
-  assert.deepEqual(events, ['bank', 'bank'])
-  assert.ok(a.x < bounds[0] - R && a.z < bounds[1] - R)
-  assert.ok(a.vx < 0 && a.vz < 0)
+  assert.deepEqual(events, ['out'])
+  close(a.x, bounds[0] - R)
+  close(a.z, bounds[1] - R)
+  assert.equal(canEnter(a, Math.PI / 4), false)
+  assert.equal(canEnter(a, -Math.PI / 4), true)
+  assert.ok(!a.vx && !a.vz && !a.sx && !a.sz)
   run(empty, [a])
 })
 
@@ -265,4 +280,68 @@ test('an off-centre club shot clips a precision hoop', () => {
     strike(b, 0, powerFor(6))
     assert.equal(run(f, [b])[0], precision ? 'post' : 'hoop')
   }
+})
+
+test('a parked ball is outside play, and comes back beside an occupied spot', () => {
+  const a = newBall({ x: bounds[0] - R, z: 0 }),
+    b = newBall({ x: a.x - 1, z: 0 })
+  a.out = true
+  strike(b, Math.PI / 2, powerFor(0.97))
+  assert.deepEqual(run(empty, [a, b]), [])
+  close(a.x, bounds[0] - R)
+  close(b.x, a.x - 0.03)
+  replaceBall(a, b)
+  close(a.x, bounds[0] - R)
+  close(distance(a, b), 2 * R)
+  assert.ok(a.out && !b.out)
+})
+
+test('the CPU can play back in from every corner', () => {
+  const f = field(0)
+  for (const x of [-1, 1])
+    for (const z of [-1, 1]) {
+      const b = newBall({ x: x * (bounds[0] - R), z: z * (bounds[1] - R) })
+      b.out = true
+      const balls = [newBall(f.start), b]
+      const { aim, power, stroke } = computer(f, balls)
+      assert.ok(strike(b, aim, power, stroke))
+      run(f, balls)
+      assert.ok(!b.out)
+    }
+})
+
+test('stroke spin controls a close clearance and fades on a long approach', () => {
+  const carry = (gap, stroke) => {
+    const a = newBall({ x: 0, z: 6 }),
+      b = newBall({ x: 0, z: 6 - gap })
+    strike(a, 0, powerFor(6), stroke)
+    assert.deepEqual(run(empty, [a, b]), ['roquet'])
+    return 6 - gap + 2 * R - a.z
+  }
+  const stop = carry(0.63, 'stop'),
+    normal = carry(0.63, 'drive'),
+    follow = carry(0.63, 'follow')
+  assert.ok(Math.abs(stop) < 0.025 && normal > 0.06 && follow > normal + 0.08)
+  close(carry(4, 'stop'), carry(4, 'follow'), 1e-6)
+  for (const stroke of ['stop', 'drive', 'follow'])
+    for (const range of [0.2, 1, 6, MAX]) {
+      const b = newBall({ x: 0, z: 9 })
+      strike(b, 0, powerFor(range), stroke)
+      run(empty, [b])
+      close(b.z, 9 - range)
+    }
+})
+
+test('CPU uses a stop clearance to take position when its hoop is side-on', (t) => {
+  t.mock.method(Math, 'random', () => 0.5)
+  const f = field(0)
+  const red = newBall({ x: -2.5, z: 4.75 })
+  const blue = newBall({ x: -1.4, z: 4 })
+  const balls = [red, blue]
+  const { aim, power, stroke } = computer(f, balls)
+  assert.equal(stroke, 'stop')
+  strike(blue, aim, power, stroke)
+  assert.deepEqual(run(f, balls), ['roquet'])
+  assert.ok(distance(red, f.goals[0]) > 5)
+  assert.ok(distance(blue, f.goals[0]) < 1)
 })

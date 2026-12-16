@@ -74,6 +74,14 @@
         <div id="hud">
           <div id="stats" class="panel"></div>
           <div id="options"></div>
+          <div id="tactics" hidden>
+            <div id="strokes" role="group" aria-label="Stroke technique">
+              <button data-action="stop">Stop</button>
+              <button data-action="drive">Drive</button>
+              <button data-action="follow">Follow</button>
+            </div>
+            <button id="opponent" data-action="opponent"></button>
+          </div>
           <div id="target"></div>
           <div id="toast" role="status"></div>
           <div id="telemetry" hidden>

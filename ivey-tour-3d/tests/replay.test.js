@@ -45,3 +45,33 @@ test('replays run independently, including the second ball, spin and hoop points
     }
   }
 })
+
+test('replay preserves the stroke finish and parks a cleared ball on the same line', () => {
+  const arena = field(0)
+  const peak = []
+  for (const stroke of ['stop', 'drive', 'follow']) {
+    const balls = [newBall({ x: 6, z: 0 }), newBall({ x: 6.5, z: 0 })]
+    const shot = { turn: 0, aim: Math.PI / 2, power: 0.92, stroke }
+    strike(balls[0], shot.aim, shot.power, stroke)
+    const record = recordStroke(shot, balls)
+    while (step(arena, balls));
+    assert.ok(balls[1].out)
+    const tick = makeReplay(arena, record)
+    let sample,
+      extent = 0
+    for (let i = 0; i < 600; i++) {
+      sample = tick(1 / 60)
+      if (sample.phase === 'roll') {
+        assert.equal(
+          sample.swing,
+          followThrough(shot.power, sample.rollingTime, stroke),
+        )
+        extent = Math.max(extent, -sample.swing)
+      }
+      if (sample.done) break
+    }
+    assert.deepEqual(sample.replayBalls, balls)
+    peak.push(extent)
+  }
+  assert.ok(peak[0] < peak[1] && peak[1] < peak[2])
+})

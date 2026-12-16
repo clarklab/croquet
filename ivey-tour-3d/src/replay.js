@@ -6,11 +6,15 @@ export function downswing(power, t) {
   return (0.14 + power * 0.73) * Math.cos((phase * Math.PI) / 2)
 }
 
-export function followThrough(power, t) {
-  const recovery = clamp((t - 0.235) / 0.76, 0, 1)
-  const extent = 0.69 * power
-  return t < 0.235
-    ? -extent * Math.sin((t * Math.PI) / 0.47)
+export function followThrough(power, t, stroke = 'drive') {
+  // Finish short on a stop shot. A rolling stroke keeps the hands moving
+  // forward for longer. Stay within the captured arc of the light rig.
+  const peak = stroke === 'stop' ? 0.115 : stroke === 'follow' ? 0.285 : 0.235
+  const extent =
+    (stroke === 'stop' ? 0.24 : stroke === 'follow' ? 0.69 : 0.57) * power
+  const recovery = clamp((t - peak) / (0.995 - peak), 0, 1)
+  return t < peak
+    ? -extent * Math.sin((t * Math.PI) / (2 * peak))
     : -extent + (0.14 + extent) * recovery * recovery * (3 - 2 * recovery)
 }
 
@@ -18,8 +22,8 @@ export function followThrough(power, t) {
 // the same fixed frequency as the game, including spin and secondary hits.
 const copyBalls = (balls) =>
   balls.map((b) => ({ ...b, rotation: [...b.rotation] }))
-export function recordStroke({ aim, power, turn }, balls) {
-  return { aim, power, turn, balls: copyBalls(balls) }
+export function recordStroke({ aim, power, turn, stroke, parked }, balls) {
+  return { aim, power, turn, stroke, parked, balls: copyBalls(balls) }
 }
 export function makeReplay(arena, record) {
   const { aim, power, turn } = record
@@ -30,6 +34,7 @@ export function makeReplay(arena, record) {
     power,
     turn,
     replayBalls: balls,
+    parked: record.parked,
     origin: { ...b },
     introTime: 3,
     phaseTime: 0,
@@ -49,7 +54,7 @@ export function makeReplay(arena, record) {
     frame.rollingTime = Math.max(0, t)
     frame.swing =
       t >= 0
-        ? followThrough(power, t)
+        ? followThrough(power, t, record.stroke)
         : t >= -length
           ? downswing(power, t + length)
           : 0.14 +

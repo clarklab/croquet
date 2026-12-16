@@ -5,7 +5,7 @@ import { reaction } from './reactions.js'
 import * as T from 'three'
 import { V, mesh, group, blob, makeThomas, texture } from './models.js'
 import { buildScene, softShadow } from './scenery.js'
-import { R, move, distance, MAX } from './physics.js'
+import { R, move, distance } from './physics.js'
 import { cameraRig, visibility } from './camera.js'
 import { crownColor, tilt, paintBall } from './markings.js'
 
@@ -198,19 +198,58 @@ export async function matchView(render, field, balls, champion) {
       if (m.isMesh && !m.material.transparent) m.receiveShadow = true
     })
   const models = balls.map((_, i) => ballMesh(scene, i))
+  // Shared instancing keeps two coloured trails and their white rims to
+  // one draw call. Position rings on the grass underneath the ball centres.
   const dots = new T.InstancedMesh(
-    new T.SphereGeometry(1, 8, 6),
-    new T.MeshBasicMaterial({ color: 0xfffde3 }),
-    90,
+    new T.SphereGeometry(1, 10, 6),
+    new T.MeshBasicMaterial(),
+    640,
   )
+  dots.frustumCulled = false
   scene.add(dots)
-  const marker = mesh(
-    scene,
-    new T.RingGeometry(0.125, 0.158, 28),
-    new T.MeshBasicMaterial({ color: '#ffda29', side: T.DoubleSide }),
-  )
-  marker.rotation.x = -Math.PI / 2
-  marker.castShadow = false
+  const matrix = new T.Matrix4(),
+    tint = new T.Color()
+  const rings = balls.map(() => {
+    const ring = mesh(
+      scene,
+      new T.RingGeometry(0.118, 0.158, 36),
+      new T.MeshBasicMaterial({ side: T.DoubleSide }),
+    )
+    ring.rotation.x = -Math.PI / 2
+    ring.castShadow = false
+    return ring
+  })
+  let lastGuide
+  function trails(guide) {
+    if (guide === lastGuide && guide) return
+    lastGuide = guide
+    dots.visible = !!guide
+    rings.forEach((ring, i) => {
+      const end = guide?.rings[i]
+      ring.visible = !!end
+      if (end) {
+        ring.material.color.set(end.color)
+        ring.position.set(end.x, 0.014, end.z)
+      }
+    })
+    if (!guide) return
+    let count = 0
+    function add(p, r, y, color) {
+      if (count >= dots.instanceMatrix.count) return
+      dots.setMatrixAt(
+        count,
+        matrix.makeScale(r, 0.009, r).setPosition(p.x, y, p.z),
+      )
+      dots.setColorAt(count++, tint.set(color))
+    }
+    for (const p of guide.dots) {
+      if (p.split) add(p, p.r * 1.24, 0.015, '#fffef5')
+      add(p, p.r, 0.025, p.color)
+    }
+    dots.count = count
+    dots.instanceMatrix.needsUpdate = true
+    if (dots.instanceColor) dots.instanceColor.needsUpdate = true
+  }
   const shades = balls.map(() => softShadow(scene, 0.37, 0.37, 0.94))
   const contacts = balls.map(() => softShadow(scene, 0.19, 0.19, 0.99))
   const feet = group(scene)
@@ -274,7 +313,7 @@ export async function matchView(render, field, balls, champion) {
   }
   function draw(state, elapsed) {
     const players = state.replayBalls || balls
-    const { aim, phase, power, turn, time, swing, rollingTime, locked } = state
+    const { aim, phase, turn, time, swing } = state
     if (previous && time - previous > 0.036) slow += 1
     else slow = Math.max(0, slow - 2)
     const returnedFromReplay = previous > time || scene.userData.wasReplay
@@ -328,6 +367,7 @@ export async function matchView(render, field, balls, champion) {
     })
     for (const [i, m] of models.entries()) {
       const a = players[i]
+      m.visible = shades[i].visible = contacts[i].visible = i !== state.parked
       m.quaternion.fromArray(a.rotation).multiply(m.userData.start)
       m.position.set(a.x, R, a.z)
       shades[i].position.set(a.x, 0.004, a.z)
@@ -391,30 +431,7 @@ export async function matchView(render, field, balls, champion) {
         m.rotation.set(age * 8, i + age * 13, age * 5)
         m.visible = m.position.y > -0.29
       })
-    const charge = phase === 'charge' || phase === 'hit'
-    const length = charge
-      ? MAX * power * power
-      : Math.max(2, distance(b, goal) + 0.43)
-    dots.visible = !rolling && !state.replayBalls
-    dots.material.color.set(locked ? '#fff560' : '#fffef5')
-    marker.visible = charge && !state.replayBalls
-    if (!rolling) {
-      let count = 0
-      for (let d = 0.21; d < length && count < 90; d += 0.135 + 0.029 * d) {
-        const p = move(b, aim, d)
-        if (Math.abs(p.x) > 9 || Math.abs(p.z) > 13) break
-        const r = 0.024 + d * 0.004
-        dots.setMatrixAt(
-          count++,
-          new T.Matrix4().makeScale(r, 0.012, r).setPosition(p.x, 0.021, p.z),
-        )
-      }
-      dots.count = count
-      dots.instanceMatrix.needsUpdate = true
-      dots.frustumCulled = false
-      const end = move(b, aim, length)
-      marker.position.set(end.x, 0.018, end.z)
-    }
+    trails(state.guide)
     // With the player stationary the depth pass can be reused across frames.
     render.shadowMap.autoUpdate = false
     render.shadowMap.needsUpdate =

@@ -222,8 +222,8 @@ function finishPeg(g, metal) {
 export function court(scene, goals, softShadow) {
   const boundary = group(scene)
   for (const i of [-1, 1]) {
-    box(boundary, 0xfff9e5, 9.05 * i, 0.072, 0, 0.1, 0.144, 26.12)
-    box(boundary, 0xfff9e5, 0, 0.072, 13.05 * i, 18, 0.144, 0.1)
+    box(boundary, 0xfff9e5, 9.04 * i, 0.002, 0, 0.08, 0.004, 26.16)
+    box(boundary, 0xfff9e5, 0, 0.002, 13.04 * i, 18, 0.004, 0.08)
     for (const j of [-1, 1]) {
       const x = 9.04 * i,
         z = 13.04 * j

@@ -1,4 +1,5 @@
 import './style.css'
+import { updateGuide } from './guide.js'
 import { waitingSpot } from './match.js'
 import {
   impactTime,
@@ -14,6 +15,8 @@ import {
   courses,
   field,
   newBall,
+  replaceBall,
+  canEnter,
   computer,
   step,
   strike,
@@ -225,9 +228,12 @@ function help() {
     'help',
     'How to play',
     '<p><strong>01 &nbsp; Run the hoops</strong><br>Roll the entire ball through each marked hoop in order, from either side. Hit the striped peg to finish. Club has wide hoops. Precision has narrow hoops and separate records.</p>' +
-      '<p><strong>02 &nbsp; Line up</strong><br>Drag across the lawn or use the arrows. Yellow dots mean a clear angle. If the hoop is side-on, move around it first. The crosshair resets your aim.</p>' +
-      '<p><strong>03 &nbsp; Swing</strong><br>Hold Swing or the space bar. Release in the green zone for enough power to reach the target. The ring shows where you’d stop on open grass. After a shot, open Pause to see a slow-motion replay in 3D.</p>' +
+      '<p><strong>02 &nbsp; Line up</strong><br>Drag across the lawn or use the arrows. Yellow dots line up with the hoop. If the hoop is side-on, move around it first. The crosshair resets your aim.</p>' +
+      '<p><strong>03 &nbsp; Swing</strong><br>Hold Swing or the space bar. Release in the green zone for enough power to reach the target. The ring predicts your finish. Orange means out. After a shot, open Pause to see a slow-motion replay in 3D.</p>' +
       '<p><strong>04 &nbsp; Head to head</strong><br>Red starts. Alternate one shot each, even after clearing a hoop or hitting the other ball. The first to clear every hoop and hit the peg wins.</p>' +
+      '<p><strong>05 &nbsp; Play a clearance</strong><br>Tap Aim red or Aim blue, then use the arrows to cut across the other ball. Red and blue dots show where each ball will go. Hold Swing to see the paths change with power. Tap the crosshair to aim for the hoop again.</p>' +
+      '<p><strong>06 &nbsp; Control the leave</strong><br>Use Drive for a normal stroke. On close hits, Stop adds backspin to leave your ball near contact. Follow adds topspin to roll on. Grass wears off the spin over distance. Try leaving your ball between the opponent and their next hoop to block their shot.</p>' +
+      '<p><strong>07 &nbsp; Out of bounds</strong><br>A ball touching the white boundary sits out until its next turn. Play back in from where it went out. There is no extra stroke.</p>' +
       btn('Got it', 'back', 'check', true),
   )
 }
@@ -524,6 +530,15 @@ document.addEventListener('click', (e) => {
     case 'resume':
       close()
       break
+    case 'stop':
+    case 'drive':
+    case 'follow':
+      if (ready()) state.stroke = a
+      break
+    case 'opponent':
+      if (ready() && mode && !balls[1 - state.turn].out)
+        state.aim = direction(active(), balls[1 - state.turn])
+      break
     case 'aim':
       if (ready()) state.aim = direction(active(), state.plan)
       break
@@ -536,6 +551,7 @@ const ready = () => state && !screen && !cpu() && state.phase === 'aim'
 const player = (i) =>
   i === 1 ? (mode === 1 ? 'CPU' : 'Blue') : mode === 1 ? 'You' : 'Red'
 function resetShot(first = false) {
+  replaceBall(active(), balls[1 - state.turn])
   const b = active(),
     g = goal(),
     plan = suggestion(b, g)
@@ -543,7 +559,11 @@ function resetShot(first = false) {
   Object.assign(state, {
     phase: 'aim',
     phaseTime: 0,
-    aim: direction(b, plan) + offset,
+    aim: direction(b, plan) + (b.out ? 0 : offset),
+    guide: null,
+    stroke: 'drive',
+    wentOut: false,
+    parked: balls[1 - state.turn]?.out ? 1 - state.turn : null,
     plan,
     power: 0,
     swing: 0.14,
@@ -579,9 +599,22 @@ function resetShot(first = false) {
       )
   }
   const range = distance(b, plan)
-  state.lo = powerFor(range + (plan === g ? 0.16 : -0.29))
-  state.hi = powerFor(range + (plan === g ? 1.57 : 0.42))
-  if (cpu()) state.bot = computer(arena, balls)
+  state.goalLo = state.lo = powerFor(range + (plan === g ? 0.16 : -0.29))
+  state.goalHi = state.hi = powerFor(range + (plan === g ? 1.57 : 0.42))
+  if (cpu()) {
+    state.bot = computer(arena, balls)
+    state.stroke = state.bot.stroke
+  }
+  const other = balls[1 - state.turn]
+  $('opponent').hidden = !other
+  if (other) {
+    $('opponent').textContent = other.out
+      ? 'Ball out'
+      : state.turn
+        ? 'Aim red'
+        : 'Aim blue'
+    $('opponent').classList.toggle('red', !!state.turn)
+  }
   updateStats()
 }
 function updateStats() {
@@ -601,11 +634,13 @@ function updateStats() {
           const up = i === state.turn
           const name = mode === 1 ? player(i) : player(i) + ' · P' + (i + 1)
           const progress =
-            ball.next > total
-              ? 'Won'
-              : ball.next === total
-                ? 'Peg'
-                : ball.next + '/' + total + ' hoops'
+            ball.out && !up
+              ? 'Out'
+              : ball.next > total
+                ? 'Won'
+                : ball.next === total
+                  ? 'Peg'
+                  : ball.next + '/' + total + ' hoops'
           return `<div aria-current="${up}" data-shots="${ball.shots}"><i></i><b>${name}</b><em>${progress}</em><span>${pad(ball.shots)} <small>${ball.shots === 1 ? 'shot' : 'shots'}</small></span></div>`
         })
         .join('')
@@ -633,6 +668,16 @@ function tell(msg, duration = 1.2) {
 }
 function hitEvent(type, b, v) {
   if (state.winner !== null) return
+  if (type === 'out') {
+    state.wentOut = true
+    tell(
+      (mode ? (balls.indexOf(b) ? 'Blue' : 'Red') + ' · ' : '') +
+        'Out of bounds',
+      1.65,
+    )
+    updateStats()
+    return
+  }
   audio.effect(type, v)
   if (type === 'peg' || type === 'hoop') {
     if (type === 'peg') {
@@ -666,7 +711,7 @@ function nextTurn() {
   resetShot()
 }
 function charge() {
-  if (!ready()) return
+  if (!ready() || !canEnter(active(), state.aim)) return
   audio.start()
   hold = drag = null
   state.phase = 'charge'
@@ -762,7 +807,7 @@ function animate(delta) {
     // Accelerate through the bottom of the arc, with contact at swing zero.
     s.swing = downswing(s.power, s.phaseTime)
     if (s.phaseTime >= impactTime(s.power)) {
-      strike(b, s.aim, s.power)
+      strike(b, s.aim, s.power, s.stroke)
       if (!view.lite) s.record = recordStroke(s, balls)
       s.origin = { ...b }
       s.phase = 'roll'
@@ -772,7 +817,7 @@ function animate(delta) {
     }
   } else if (s.phase === 'roll') {
     s.rollingTime += delta
-    s.swing = followThrough(s.power, s.phaseTime)
+    s.swing = followThrough(s.power, s.phaseTime, s.stroke)
     carry += delta
     while (carry >= dt) {
       carry -= dt
@@ -782,7 +827,7 @@ function animate(delta) {
       s.travel += Math.hypot(x - b.x, z - b.z)
       if (!moving) {
         if (!s.stopped) s.stopped = s.time
-        if (s.winner === null && s.time - s.stopped > 0.21) {
+        if (s.winner === null && !s.wentOut && s.time - s.stopped > 0.21) {
           cutaway(
             s.passed
               ? b.next % 2
@@ -815,6 +860,41 @@ function animate(delta) {
     }
   }
 }
+function shotTip(s, b, g) {
+  const { guide, stroke, phase, power, plan } = s
+  const swinging = phase === 'charge' || phase === 'hit'
+  if (cpu()) return swinging ? 'CPU swinging…' : 'CPU lining up…'
+  if (!guide.valid) return 'Aim back onto the lawn'
+  if (swinging) {
+    const { exits } = guide
+    const meter =
+      Math.round(100 * power) +
+      '%  ·  ' +
+      (power * power * MAX).toFixed(1) +
+      ' m'
+    if (!exits.length) return meter
+    if (!mode) return 'Out of bounds · ' + meter
+    const name = exits.length === 2 ? 'Both' : exits[0] ? 'Blue' : 'Red'
+    return name + ' out · ' + meter
+  }
+  if (guide.tooFar) return 'Long shot · Move closer first'
+  if (guide.blocked) return 'Post in the way · Adjust aim'
+  if (guide.contact) {
+    if (stroke === 'stop') return 'Stop · Hold your ground'
+    if (stroke === 'follow') return 'Follow · Roll on after contact'
+    return 'Use arrows to adjust the cut'
+  }
+  if (b.out) return 'Play from the line · No penalty'
+  if (stroke === 'stop') return 'Backspin · Stop near a close hit'
+  if (stroke === 'follow') return 'Topspin · Carry through a close hit'
+  if (inHoop(b, g)) return 'Roll fully through the hoop'
+  if (plan !== g) return 'Side angle · Set up a better shot'
+  if (distance(b, plan) > MAX) return 'Long shot · Move closer first'
+  return s.locked
+    ? 'On line! Release in the green zone'
+    : 'Drag left or right to aim'
+}
+
 function frame(now) {
   if (!state || state.phase === 'end') return
   request = requestAnimationFrame(frame)
@@ -832,51 +912,83 @@ function frame(now) {
     g = goal(),
     s = state
   s.locked = !!g && linedUp(b, g, s.aim)
+  updateGuide(s, arena, balls)
   const p = view.draw(s, elapsed)
   const label = $('target'),
     roll = s.phase === 'roll' || s.phase === 'end',
     charging = s.phase === 'charge'
+  const guide = s.guide
+  const other = balls[1 - s.turn]
+  $('tactics').hidden = roll || cpu()
+  $('tactics').classList.toggle('duel', !!mode)
+  for (const button of $('strokes').children) {
+    button.setAttribute('aria-pressed', button.dataset.action === s.stroke)
+    button.disabled = s.phase !== 'aim'
+  }
+  $('opponent').disabled = !!other?.out || s.phase !== 'aim'
   label.hidden = !g || roll || (s.phaseTime < s.wait && s.phase === 'aim')
   if (g && !roll) {
-    const d = distance(b, g)
-    label.style.left =
-      clamp(((p.x + 1) * innerWidth) / 2, 78, innerWidth - 78) + 'px'
-    label.style.top =
-      clamp(
-        ((1 - p.y) * innerHeight) / 2,
-        innerHeight < 520 ? 91 : 131,
-        innerHeight * 0.62,
-      ) + 'px'
-    label.classList.toggle('locked', s.locked)
+    const d = distance(b, guide.target ? other : g)
+    label.classList.toggle('cut', guide.target)
+    if (guide.target) {
+      label.style.removeProperty('left')
+      label.style.removeProperty('top')
+    } else {
+      label.style.left =
+        clamp(((p.x + 1) * innerWidth) / 2, 78, innerWidth - 78) + 'px'
+      label.style.top =
+        clamp(
+          ((1 - p.y) * innerHeight) / 2,
+          innerHeight < 520 && innerWidth > innerHeight
+            ? 91
+            : mode
+              ? innerWidth < 375
+                ? 174
+                : 193
+              : 157,
+          innerHeight * 0.62,
+        ) + 'px'
+    }
+    label.classList.toggle(
+      'locked',
+      guide.target ? !!guide.contact : s.locked && !guide.blocked,
+    )
     label.textContent =
-      (g.peg ? 'Peg' : 'Hoop ' + (b.next + 1)) + ' · ' + d.toFixed(1) + ' m'
-    const plan = s.plan
-    const a = distance(b, plan)
+      (guide.target
+        ? s.turn
+          ? 'Red'
+          : 'Blue'
+        : g.peg
+          ? 'Peg'
+          : 'Hoop ' + (b.next + 1)) +
+      ' · ' +
+      d.toFixed(1) +
+      ' m' +
+      (guide.target
+        ? guide.tooFar
+          ? ' · Out of reach'
+          : guide.cut
+            ? ' · ' + guide.cut + '° cut'
+            : ' · Full hit'
+        : '')
     const { lo, hi } = s
     $('sweet').style.left = lo * 100 + '%'
     $('sweet').style.width = (hi - lo) * 100 + '%'
     $('fill').style.width = $('mark').style.left = s.power * 100 + '%'
-    $('tip').textContent = cpu()
-      ? charging || s.phase === 'hit'
-        ? 'CPU swinging…'
-        : 'CPU lining up…'
-      : charging || s.phase === 'hit'
-        ? Math.round(100 * s.power) +
-          '%  ·  ' +
-          (s.power * s.power * MAX).toFixed(1) +
-          ' m'
-        : inHoop(b, g)
-          ? 'Roll fully through the hoop'
-          : plan !== g
-            ? 'Side angle · Set up a better shot'
-            : a > MAX
-              ? 'Long shot · Move closer first'
-              : s.locked
-                ? 'On line! Release in the green zone'
-                : 'Drag left or right to aim'
+    $('tip').textContent = shotTip(s, b, g)
   }
   $('reaction').hidden = !s.reaction || s.phase === 'end'
-  $('toast').textContent = !s.reaction && s.until > s.time ? s.toast : ''
+  $('toast').textContent =
+    !s.reaction &&
+    s.until > s.time &&
+    (!guide ||
+      (!guide.target &&
+        s.phase === 'aim' &&
+        (cpu() ||
+          innerWidth > innerHeight ||
+          ((1 - p.y) * innerHeight) / 2 > 245)))
+      ? s.toast
+      : ''
   $('tip').classList.toggle('charging', charging || s.phase === 'hit')
   $('console').hidden = roll
   if (roll) {
@@ -893,9 +1005,16 @@ function frame(now) {
         : 'Hold to swing'
   swingButton.classList.toggle('pressed', charging)
   swingButton.classList.toggle('local', mode === 2)
-  for (const el of $('controls').children) el.disabled = cpu() || roll
+  for (const el of $('controls').children)
+    el.disabled = cpu() || roll || (el === swingButton && !guide?.valid)
 }
-const aimStep = () => (precision ? 0.003 : 0.009)
+function aimStep() {
+  const base = precision ? 0.003 : 0.009
+  // Limit each nudge to roughly a centimetre at the other ball.
+  return state.guide?.target
+    ? Math.min(base, 0.012 / distance(active(), balls[1 - state.turn]))
+    : base
+}
 function arrow(dir) {
   if (!ready()) return
   hold = { dir, start: state.time }
@@ -941,6 +1060,10 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (e.code === 'Space') charge()
+  if (ready() && ['Digit1', 'Digit2', 'Digit3'].includes(e.code))
+    state.stroke = ['stop', 'drive', 'follow'][+e.code.at(-1) - 1]
+  if (ready() && e.code === 'KeyB' && mode) $('opponent').click()
+  if (ready() && e.code === 'KeyC') $('aim').click()
   if (e.code === 'ArrowLeft' || e.code === 'ArrowRight')
     arrow(e.code === 'ArrowLeft' ? -1 : 1)
   if (e.code === 'Escape') pause()

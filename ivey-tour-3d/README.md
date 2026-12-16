@@ -8,12 +8,12 @@ A mobile-first WebGL 2 croquet game with three original lawns. The game runs ent
 
 1. Choose **Play Game**, a mode, a lawn and a hoop width. **Club** is forgiving. **Precision** leaves 38 mm of clearance on each side of a centered ball, uses finer aim adjustments and tracks a separate set of records. Tap anywhere to skip the opening camera move.
 2. Drag left or right to aim. The arrows make finer adjustments. The crosshair aligns the shot with the current target or a setup position if the angle is too tight.
-3. Hold **Swing** and release as the white marker enters the green zone. The ring shows stopping distance on open grass. The line indicates the shooting direction, so watch for balls, rails and posts.
+3. Hold **Swing** and release as the white marker enters the green zone. The meter shows range on open grass. The ring predicts the actual finish, including rebounds from posts. Orange means the ball will go out.
 4. Roll the whole ball through the marked hoops in order, from either direction. If the ball stops in an opening, continue through on your next shot. Hit the striped peg to finish. Use the map button for an overhead route.
 
 Tom responds to the result of each stroke. Tap a reaction to skip it. After the ball stops, choose **Pause → Replay last shot** to see the strike in slow motion and follow the ball from the side. You can also watch the winning shot from the results. Replays run a private copy of the shot and never change the score. Replays and reactions use WebGL. Automatic reactions and the introduction respect reduced motion.
 
-On a keyboard, use the left and right arrows to aim, Space to charge and release, M for the map and Escape to pause.
+On a keyboard, use the left and right arrows to aim, Space to charge and release, 1/2/3 for Stop/Drive/Follow, B to aim at the other ball, C to recenter, M for the map and Escape to pause.
 
 | Lawn | Hoops | Par |
 | --- | ---: | ---: |
@@ -23,7 +23,13 @@ On a keyboard, use the left and right arrows to aim, Space to charge and release
 
 In solo play, finish all three lawns at par or better at the same hoop width to win the League Cup and equip the golden mallet. In a CPU or two-player round, red goes first. Red and Blue take one shot each in turn, including after clearing a hoop or hitting the other ball. The scoreboard highlights who is playing. Blue swings automatically in Vs CPU. In 2 Players, pass the device when the turn changes. The first ball to finish wins.
 
-These are short arcade rules with wider hoops and bankable boundaries. The 180 Hz simulation models skid, rolling resistance, rebound and momentum transfer between balls. Both renderers read the same ball orientation, which follows its spin through the whole shot. The low tracking camera follows the roll, with distance and speed shown as it settles. The two players share a rig. Blue wears a blue polo and cap.
+### Playing for position
+
+- **Aim blue** or **Aim red** lines up a full hit. Adjust the cut angle with the arrows, or drag to aim freely. The shot preview simulates a medium clearance while aiming, then follows the exact power during your swing. Each ball’s dots and ring show its own path and finish. Use the crosshair to return to the hoop.
+- **Drive** is the default each turn. Try **Stop** on a nearby ball for a firm clearance that leaves yours close to contact. Use **Follow** to keep rolling after the hit. The grass gradually dissipates the difference. Try a cut to leave your ball in front of the next hoop or block the other player’s route.
+- Touching the white boundary takes the ball out of play until its next turn. Aim inward from the exit point. The shot counts normally with no extra penalty. An occupied spot moves the returning ball along the line into contact.
+
+This is a short arcade race using a boundary rule adapted from [Golf Croquet rules 6.4–6.7](https://www.croquet.org.uk/?Service=gcRules). The 180 Hz simulation models skid, rolling resistance, rebound and momentum transfer between balls. Both renderers read the same ball orientation, which follows its spin through the whole shot. The low tracking camera follows the roll, with distance and speed shown as it settles. The two players share a rig. Blue wears a blue polo and cap.
 
 ## Run locally
 
@@ -57,7 +63,7 @@ The title screen uses the playable Tom model with a separate resting pose. Reduc
 
 Three.js renders Tom, the equipment, turf and flags in real time. The distant scenery uses panoramic image textures blended around each lawn. The face uses front and profile textures fitted to a subdivided mesh. Tom’s swing uses a two-handed grip, separately solved arms and a skinned shirt and trousers. His cheeks, brows, eyelids and lips move with his expression. The camera shifts focus as the player bends into the opening shot. Run `node art/gallery.js` to regenerate the crowd and garden texture from the [gallery master](art/gallery.md). The renderer adapts its resolution to sustained slow frames. See `art/prompts.md` for the built-in imagegen prompts. The new masters include the HD portraits and polo, trousers, turf and the four landscape textures in `art/`. The PNG masters are outside the published folder. Run `npm run art` to rebuild the WebP textures and cover assets, icons and social card.
 
-`npm test` runs the simulation tests. To exercise the UI with a local server running, install Playwright browsers with `npx playwright install chromium webkit`. Use `npm run smoke` for Chromium and `node tests/webkit.js` for WebKit. Run `node tests/turns.js` and `LITE=1 node tests/turns.js` to check successful multiplayer shots, CPU play and the handoff back to Red. Run `node tests/pixel.js` to check scene pixels, idle motion and continued play through simulated graphics failures in Chromium with Pixel emulation. The tests target port 5173 by default. Set URL_TEST to test another local preview. The screenshot scripts write to `screens/`.
+`npm test` runs the simulation tests. To exercise the UI with a local server running, install Playwright browsers with `npx playwright install chromium webkit`. Use `npm run smoke` for Chromium and `node tests/webkit.js` for WebKit. Run `node tests/turns.js` and `LITE=1 node tests/turns.js` to check successful multiplayer shots, CPU play and the handoff back to Red. Run `node tests/skills.js` and `LITE=1 node tests/skills.js` to test cut previews, a clearance out of bounds and the return shot. Run `node tests/pixel.js` to check scene pixels, idle motion and continued play through simulated graphics failures in Chromium with Pixel emulation. The tests target port 5173 by default. Set URL_TEST to test another local preview. The screenshot scripts write to `screens/`.
 
 To check the stripe moving across the ball during an actual scored shot, run `node tests/drive.js` for WebGL and `LITE=1 node tests/drive.js` for light graphics. Add `CAPTURE=1` to save all frames at 30 simulation frames per second. The test drives a fixed clock and does not measure device performance.
 
