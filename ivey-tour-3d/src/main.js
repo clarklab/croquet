@@ -1,4 +1,5 @@
 import './style.css'
+import { nextCall, cheers } from './celebrations.js'
 import { encore, clearEncore, finaleDuration } from './encore.js'
 import { updateGuide } from './guide.js'
 import { waitingSpot } from './match.js'
@@ -820,8 +821,10 @@ function hitEvent(type, b, v) {
     updateStats()
     return
   }
-  audio.effect(type, v)
-  if (type === 'peg' || type === 'hoop') {
+  const scored = type === 'peg' || type === 'hoop'
+  const call = scored ? nextCall() : null
+  audio.effect(type, v, cheers[call])
+  if (scored) {
     const scorer = balls.indexOf(b)
     const final = type === 'peg'
     const name = mode === 1 && scorer ? 'Preston' : player(scorer)
@@ -829,6 +832,7 @@ function hitEvent(type, b, v) {
       ? finishLabel(b, scorer)
       : (mode ? name + ' · ' : '') + 'Hoop ' + b.next + ' cleared!'
     state.encore = {
+      call,
       start: state.time,
       label: result,
       final,

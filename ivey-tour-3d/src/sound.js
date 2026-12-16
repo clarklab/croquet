@@ -1,3 +1,4 @@
+import { cheers } from './celebrations.js'
 import { sample } from './acoustics.js'
 
 export const read = (key, fallback) => {
@@ -15,6 +16,7 @@ export const write = (key, value) => {
 export let enabled = read('audio', true)
 export let music = read('music', true)
 
+const calls = Object.values(cheers)
 const bank = new Map()
 const voices = new Set()
 const lastContact = {}
@@ -120,7 +122,7 @@ function play(name, level, speed = 1, delay = 0, pan = 0, loop = false) {
   source.loop = loop
   gain.gain.value = level
   source.connect(gain)
-  if (name === 'roar' || name === 'gallery') gain.connect(crowd)
+  if (calls.includes(name) || name === 'gallery') gain.connect(crowd)
   else if (pan && ctx.createStereoPanner) {
     const stereo = ctx.createStereoPanner()
     stereo.pan.value = pan
@@ -164,7 +166,7 @@ function sync() {
   score()
   if (active) {
     outdoors()
-    load('roar')
+    calls.forEach(load)
   } else {
     silence()
     sleepTimer = setTimeout(() => ctx.suspend().catch(() => {}), 65)
@@ -217,17 +219,20 @@ function phrase(notes, level, spacing, delay = 0) {
   )
 }
 
-export function effect(type, value = 0) {
+export function effect(type, value = 0, cheer) {
   if (!active) return
   if (type === 'hoop' || type === 'peg') {
     const finish = type === 'peg'
     duck(finish ? 2.3 : 1.33)
     play('slam', finish ? 0.49 : 0.32, finish ? 0.94 : 1.16)
-    if (bank.has('roar'))
+    const available = bank.has(cheer)
+      ? cheer
+      : calls.find((name) => bank.has(name))
+    if (available)
       play(
-        'roar',
+        available,
         finish ? 0.43 : 0.24,
-        (finish ? 0.98 : 1.14) * vary(0.046),
+        (finish ? 0.98 : 1.06) * vary(0.046),
         0.074,
       )
   }

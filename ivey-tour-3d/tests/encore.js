@@ -49,14 +49,14 @@ try {
       )
         window.ducked = true
     }, 25)
-    window.cheers = 0
+    window.cheers = []
     AudioBufferSourceNode.prototype.start = function (...args) {
       if (this.loop && this.buffer.duration > 60) window.tracks.push(this)
       if (
         this.buffer.numberOfChannels === 2 &&
         Math.abs(this.buffer.duration - 2.45) < 0.02
       )
-        window.cheers++
+        window.cheers.push(this.buffer)
       return play.apply(this, args)
     }
     // Keep the frame stable for each snapshot while the Web Audio clock runs.
@@ -106,6 +106,7 @@ try {
   await page.waitForFunction(() => window.tracks[2]?.volume.value > 0.05)
   await tap('back')
   const seen = []
+  const calls = []
   for (let n = 0; n < 9; n++) {
     await tap('aim')
     const type = await page.evaluate(async () => {
@@ -142,6 +143,7 @@ try {
       return center.data[3] === 255
     })
     assert.ok(hasInk, 'the celebration should be visible')
+    calls.push(await page.locator('#encore').getAttribute('data-call'))
     await snap(type + n)
     seen.push(type)
     await page.evaluate(() => window.freeze(false))
@@ -154,7 +156,9 @@ try {
   }
   assert.deepEqual(seen, ['hoop', 'hoop', 'hoop', 'peg'])
   assert.ok(await page.locator('#encore').isHidden())
-  assert.equal(await page.evaluate(() => window.cheers), 4)
+  assert.deepEqual([...calls].sort(), ['BOOM!', 'NICE!', 'WOO!', 'YEAH!'])
+  assert.equal(await page.evaluate(() => window.cheers.length), 4)
+  assert.equal(await page.evaluate(() => new Set(window.cheers).size), 4)
   assert.ok(
     await page.evaluate(() => window.ducked),
     'voice should duck the soundtrack',
@@ -163,7 +167,7 @@ try {
   console.log(
     lite ? 'Canvas' : 'WebGL',
     reduced ? 'reduced' : 'animated',
-    seen,
+    calls,
     'music, voice ducking, toggle, cheers and scorecard passed',
   )
 } finally {
