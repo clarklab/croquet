@@ -1,4 +1,5 @@
 import './style.css'
+import { center, limitSpin, thumbSpin, spinLabel } from './spin.js'
 import { nextCall, cheers } from './celebrations.js'
 import { encore, clearEncore, finaleDuration } from './encore.js'
 import { updateGuide } from './guide.js'
@@ -58,6 +59,7 @@ let precision = audio.read('precision', false) === true,
   carry,
   hold,
   drag,
+  swingPointer,
   loading = false
 $('links').innerHTML =
   btn('Play game', 'play', 'play', true) +
@@ -237,10 +239,10 @@ function help() {
     'How to play',
     '<p><strong>01 &nbsp; Run the hoops</strong><br>Roll the entire ball through each marked hoop in order, from either side. Hit the striped peg to finish. Club has wide hoops. Precision has narrow hoops and separate records.</p>' +
       '<p><strong>02 &nbsp; Line up</strong><br>Drag across the lawn or use the arrows. Yellow dots line up with the hoop. If the hoop is side-on, move around it first. The crosshair resets your aim.</p>' +
-      '<p><strong>03 &nbsp; Swing</strong><br>Hold Swing or the space bar. Release in the green zone for enough power to reach the target. The ring predicts your finish. Orange means out. After a shot, open Pause to see a slow-motion replay in 3D.</p>' +
+      '<p><strong>03 &nbsp; Swing</strong><br>Hold Swing or the space bar. Slide slightly while holding to add spin, or hold still for a straight drive. Release in the green zone for enough power to reach the target. The ring predicts your finish. Orange means out. After a shot, open Pause to see a slow-motion replay in 3D.</p>' +
       '<p><strong>04 &nbsp; Head to head</strong><br>Red starts. Alternate one shot each, even after clearing a hoop or hitting the other ball. The first to clear every hoop and hit the peg wins.</p>' +
       '<p><strong>05 &nbsp; Play a clearance</strong><br>Tap Aim red or Aim blue, then use the arrows to cut across the other ball. Red and blue dots show where each ball will go. Hold Swing to see the paths change with power. Tap the crosshair to aim for the hoop again.</p>' +
-      '<p><strong>06 &nbsp; Control the leave</strong><br>Use Drive for a normal stroke. On close hits, Stop adds backspin to leave your ball near contact. Follow adds topspin to roll on. Grass wears off the spin over distance. Try leaving your ball between the opponent and their next hoop to block their shot.</p>' +
+      '<p><strong>06 &nbsp; Control the leave</strong><br>While holding Swing, drag up for topspin or down for backspin. On close hits, topspin carries your ball forward and backspin keeps it near contact. Drag sideways to bend the path and change the rebound. Mix both with a diagonal drag. Return to the center to clear spin. On a keyboard, hold Space and tap the arrow keys to move the dot.</p>' +
       '<p><strong>07 &nbsp; Out of bounds</strong><br>A ball touching the white boundary sits out until its next turn. Play back in from where it went out. There is no extra stroke.</p>' +
       '<p><strong>08 &nbsp; Rivalry</strong><br>In Vs CPU, tap Taunt before a shot to wind up Preston. Tap any scene to skip. Open Pause → Dialogue &amp; scenes to adjust voices and captions or watch any scene in a head-to-head match.</p>' +
       btn('Got it', 'back', 'check', true),
@@ -656,11 +658,6 @@ document.addEventListener('click', (e) => {
     case 'resume':
       close()
       break
-    case 'stop':
-    case 'drive':
-    case 'follow':
-      if (ready()) state.stroke = a
-      break
     case 'opponent':
       if (ready() && mode && !balls[1 - state.turn].out)
         state.aim = direction(active(), balls[1 - state.turn])
@@ -698,7 +695,7 @@ function resetShot(first = false) {
     phaseTime: 0,
     aim: direction(b, plan) + (b.out ? 0 : offset),
     guide: null,
-    stroke: 'drive',
+    stroke: center,
     wentOut: false,
     taunted: false,
     helped: false,
@@ -900,23 +897,47 @@ function passTurn() {
   if (mode) state.turn = 1 - state.turn
   resetShot()
 }
-function charge() {
+function updateSpin(stroke) {
+  state.stroke = stroke
+  const x = 72 + stroke.x * 42,
+    y = 72 - stroke.y * 42
+  $('spinDot').setAttribute('transform', 'translate(' + x + ' ' + y + ')')
+  $('spinLine').setAttribute('d', 'M72 72L' + x + ' ' + y)
+  $('spinLabel').textContent = spinLabel(stroke)
+}
+function charge(event) {
   if (!ready() || !canEnter(active(), state.aim)) return
   audio.start()
   hold = drag = null
+  swingPointer = event
+    ? {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        right: innerWidth - event.clientX,
+        bottom: innerHeight - event.clientY,
+      }
+    : null
+  $('spin').hidden = false
+  $('spin').classList.toggle('blue', state.turn === 1)
+  updateSpin(center)
   state.phase = 'charge'
   state.phaseTime = 0
 }
 function release() {
   if (state?.phase !== 'charge' || cpu()) return
+  swingPointer = null
+  $('spin').hidden = true
   state.power = Math.max(0.11, state.power)
   state.phase = 'hit'
   state.phaseTime = 0
 }
 function cancelInput() {
-  hold = drag = null
+  hold = drag = swingPointer = null
+  $('spin').hidden = true
   if (state?.phase === 'charge' && !cpu()) {
     state.phase = 'aim'
+    state.stroke = center
     state.swing = 0.14
     state.power = 0
   }
@@ -995,7 +1016,7 @@ function animate(delta) {
     }
   } else if (s.phase === 'charge') {
     // Widen the time available for a controlled release near the target.
-    const extra = cpu() ? 0 : 0.115
+    const extra = cpu() ? 0 : 0.19
     const period = 1.48 + extra
     const t = period - Math.abs(period - (s.phaseTime % (period * 2)))
     const start = 1.48 * s.lo,
@@ -1092,7 +1113,7 @@ function animate(delta) {
   }
 }
 function shotTip(s, b, g) {
-  const { guide, stroke, phase, power, plan } = s
+  const { guide, phase, power, plan } = s
   const swinging = phase === 'charge' || phase === 'hit'
   if (cpu()) return swinging ? 'CPU swinging…' : 'CPU lining up…'
   if (!guide.valid) return 'Aim back onto the lawn'
@@ -1110,14 +1131,8 @@ function shotTip(s, b, g) {
   }
   if (guide.tooFar) return 'Long shot · Move closer first'
   if (guide.blocked) return 'Post in the way · Adjust aim'
-  if (guide.contact) {
-    if (stroke === 'stop') return 'Stop · Hold your ground'
-    if (stroke === 'follow') return 'Follow · Roll on after contact'
-    return 'Use arrows to adjust the cut'
-  }
+  if (guide.contact) return 'Use arrows to adjust the cut'
   if (b.out) return 'Play from the line · No penalty'
-  if (stroke === 'stop') return 'Backspin · Stop near a close hit'
-  if (stroke === 'follow') return 'Topspin · Carry through a close hit'
   if (inHoop(b, g)) return 'Roll fully through the hoop'
   if (plan !== g) return 'Side angle · Set up a better shot'
   if (distance(b, plan) > MAX) return 'Long shot · Move closer first'
@@ -1175,15 +1190,11 @@ function frame(now) {
   audio.focusOn(charging || s.phase === 'hit' || roll ? 'stroke' : '')
   const guide = s.guide
   const other = balls[1 - s.turn]
-  $('tactics').hidden = roll || cpu()
+  $('tactics').hidden = !mode || !ready()
   $('taunt').hidden = !mode || !ready() || !booth.enabled() || s.taunted
   $('speech').classList.toggle('rolling', roll)
   $('speech').classList.toggle('reacting', !!s.reaction)
   $('tactics').classList.toggle('duel', !!mode)
-  for (const button of $('strokes').children) {
-    button.setAttribute('aria-pressed', button.dataset.action === s.stroke)
-    button.disabled = s.phase !== 'aim'
-  }
   $('opponent').disabled = !!other?.out || s.phase !== 'aim'
   label.hidden = !g || roll || (s.phaseTime < s.wait && s.phase === 'aim')
   if (g && !roll) {
@@ -1210,7 +1221,7 @@ function frame(now) {
     }
     label.classList.toggle(
       'locked',
-      guide.target ? !!guide.contact : s.locked && !guide.blocked,
+      guide.target ? !!guide.contact : guide.aligned,
     )
     label.textContent =
       (guide.target
@@ -1226,9 +1237,11 @@ function frame(now) {
       (guide.target
         ? guide.tooFar
           ? ' · Out of reach'
-          : guide.cut
-            ? ' · ' + guide.cut + '° cut'
-            : ' · Full hit'
+          : !guide.contact
+            ? ' · No hit'
+            : guide.impactCut
+              ? ' · ' + guide.impactCut + '° cut'
+              : ' · Full hit'
         : '')
     const { lo, hi } = s
     $('sweet').style.left = lo * 100 + '%'
@@ -1260,7 +1273,7 @@ function frame(now) {
   swingButton.querySelector('span').textContent = cpu()
     ? 'CPU turn'
     : charging
-      ? 'Release'
+      ? 'Release to hit'
       : mode === 2
         ? player(s.turn) + ' · Hold to swing'
         : 'Hold to swing'
@@ -1298,17 +1311,33 @@ $('controls').addEventListener('pointerdown', (e) => {
   const el = e.target.closest('button')
   if (!el) return
   el.setPointerCapture(e.pointerId)
-  if (el === swingButton) charge()
+  if (el === swingButton) charge(e)
   else if (el.id === 'left' || el.id === 'right')
     arrow(el.id === 'left' ? -1 : 1)
 })
+function steer(e) {
+  if (swingPointer?.id === e.pointerId)
+    updateSpin(thumbSpin(swingPointer, e.clientX, e.clientY))
+}
+swingButton.addEventListener('pointermove', steer)
+swingButton.addEventListener('lostpointercapture', (e) => {
+  if (swingPointer?.id === e.pointerId) cancelInput()
+})
 window.addEventListener('pointerup', (e) => {
-  if (e.isPrimary) {
-    hold = drag = null
-    if (e.target.closest?.('button') === swingButton) release()
+  if (e.isPrimary) hold = drag = null
+  if (swingPointer?.id === e.pointerId) {
+    steer(e)
+    release()
   }
 })
-window.addEventListener('pointercancel', cancelInput)
+window.addEventListener('pointercancel', (e) => {
+  if (
+    swingPointer
+      ? swingPointer.id === e.pointerId
+      : e.isPrimary && state?.phase === 'aim'
+  )
+    cancelInput()
+})
 window.addEventListener('keydown', (e) => {
   if (screen === 'replay' && e.code === 'Escape') endReplay()
   if (screen || !state) return
@@ -1320,16 +1349,21 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (state.introTime < 2.12) skipIntro()
-  if (['Space', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(e.code))
-    e.preventDefault()
+  const arrowKey = e.code.startsWith('Arrow')
+  if (arrowKey || e.code === 'Space' || e.code === 'Escape') e.preventDefault()
+  if (arrowKey && !swingPointer && state.phase === 'charge' && !cpu()) {
+    const { x, y } = state.stroke
+    const dx = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0
+    const dy = e.code === 'ArrowUp' ? 1 : e.code === 'ArrowDown' ? -1 : 0
+    updateSpin(limitSpin(x + dx * 0.25, y + dy * 0.25))
+    return
+  }
   if (e.repeat) return
   if (state.reaction && (e.code === 'Space' || e.code === 'Enter')) {
     exitReaction()
     return
   }
   if (e.code === 'Space') charge()
-  if (ready() && ['Digit1', 'Digit2', 'Digit3'].includes(e.code))
-    state.stroke = ['stop', 'drive', 'follow'][+e.code.at(-1) - 1]
   if (ready() && e.code === 'KeyT' && mode && booth.enabled())
     $('taunt').click()
   if (ready() && e.code === 'KeyB' && mode) $('opponent').click()
@@ -1340,7 +1374,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') showMap()
 })
 window.addEventListener('keyup', (e) => {
-  if (e.code === 'Space') release()
+  if (e.code === 'Space' && !swingPointer) release()
   if (e.code.startsWith('Arrow')) hold = null
 })
 window.addEventListener('blur', () => {

@@ -1,3 +1,4 @@
+import { contactPoint } from './spin.js'
 import { dt, step, clamp, distance, move } from './physics.js'
 
 export const impactTime = (power) => 0.18 + power * 0.042
@@ -9,9 +10,9 @@ export function downswing(power, t) {
 export function followThrough(power, t, stroke = 'drive') {
   // Finish short on a stop shot. A rolling stroke keeps the hands moving
   // forward for longer. Stay within the captured arc of the light rig.
-  const peak = stroke === 'stop' ? 0.115 : stroke === 'follow' ? 0.285 : 0.235
-  const extent =
-    (stroke === 'stop' ? 0.24 : stroke === 'follow' ? 0.69 : 0.57) * power
+  const { y } = contactPoint(stroke)
+  const peak = 0.235 + y * (y < 0 ? 0.12 : 0.05)
+  const extent = (0.57 + y * (y < 0 ? 0.33 : 0.12)) * power
   const recovery = clamp((t - peak) / (0.995 - peak), 0, 1)
   return t < peak
     ? -extent * Math.sin((t * Math.PI) / (2 * peak))

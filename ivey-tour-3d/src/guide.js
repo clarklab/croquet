@@ -1,3 +1,4 @@
+import { contactPoint } from './spin.js'
 import {
   R,
   MAX,
@@ -40,15 +41,27 @@ export function predict(field, balls, turn, aim, stroke, power, locked) {
   const active = sim[turn]
   strike(active, aim, power, stroke)
   const last = sim.map(({ x, z }) => ({ x, z }))
+  let vx, vz
   const events = (type, b) => {
     if (type === 'out') guide.exits.push(sim.indexOf(b))
     if (type === 'post' && !guide.contact && b.next === start.next)
       guide.blocked = true
     if (type !== 'roquet' || guide.contact) return
     guide.contact = { x: active.x, z: active.z }
+    // Use the incoming heading and line of centres at impact, since
+    // sidespin may have bent a nominal full hit into a cut.
+    const rival = sim[1 - turn]
+    const dx = rival.x - active.x,
+      dz = rival.z - active.z
+    guide.impactCut = Math.round(
+      (Math.atan2(Math.abs(vx * dz - vz * dx), vx * dx + vz * dz) * 180) /
+        Math.PI,
+    )
     last[turn] = guide.contact
   }
   for (let tick = 0; tick < 1300; tick++) {
+    vx = active.vx
+    vz = active.vz
     const moving = step(field, sim, events)
     for (let i = 0; i < sim.length; i++) {
       const b = sim[i]
@@ -69,6 +82,12 @@ export function predict(field, balls, turn, aim, stroke, power, locked) {
     }
     if (!moving) break
   }
+  guide.aligned = contactPoint(stroke).x
+    ? active.next > start.next
+    : locked && !guide.blocked
+  if (guide.aligned !== locked)
+    for (const dot of guide.dots)
+      if (!dot.split) dot.color = guide.aligned ? '#fff560' : '#fffef5'
   for (const [i, b] of sim.entries()) {
     if (i !== turn && !guide.contact) continue
     guide.rings.push({
@@ -90,7 +109,8 @@ export function updateGuide(s, field, balls) {
   const b = balls[turn],
     other = balls[1 - turn]
   const charging = s.phase !== 'aim'
-  const key = [aim, stroke, charging ? s.power : 'aim'].join('/')
+  const { x, y } = contactPoint(stroke)
+  const key = [aim, x, y, charging ? s.power : 'aim'].join('/')
   if (s.guide?.key === key) return
   const range = contactRange(b, other, aim)
   const reference =
@@ -100,8 +120,9 @@ export function updateGuide(s, field, balls) {
   const power = charging ? s.power : powerFor(reference)
   const guide = predict(field, balls, turn, aim, stroke, power, s.locked)
   guide.key = key
+  // Keep the camera's geometric cut steady even at zero power. The
+  // contact label can report the simulated angle as soon as a hit exists.
   guide.target = range !== null
-  guide.tooFar = range > MAX
   if (guide.target) {
     const offset =
       (other.x - b.x) * Math.cos(aim) + (other.z - b.z) * Math.sin(aim)
@@ -109,6 +130,7 @@ export function updateGuide(s, field, balls) {
       (Math.asin(Math.min(1, Math.abs(offset) / (2 * R))) * 180) / Math.PI,
     )
   }
+  guide.tooFar = range > MAX
   guide.valid = canEnter(b, aim)
   // Keep the timing band fixed while charging, even before contact is reached.
   if (range !== null) {

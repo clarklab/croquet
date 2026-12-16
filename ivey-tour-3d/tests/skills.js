@@ -50,17 +50,22 @@ try {
     document.querySelector('#target').textContent.includes('22° cut'),
   )
   await snap('cut')
-  await tap('follow')
+  await p.keyboard.down('Space')
+  for (let i = 0; i < 4; i++) await p.keyboard.press('ArrowUp')
+  assert.equal(await p.locator('#spinLabel').textContent(), 'Top 100%')
   await snap('follow')
+  await p.keyboard.press('Escape')
+  await p.keyboard.up('Space')
+  await tap('back')
   await tap('aim')
   await p.waitForFunction(() =>
     document.querySelector('#target').textContent.includes('Hoop'),
   )
   await tap('opponent')
-  await tap('stop')
-  await p.waitForSelector('[data-action=stop][aria-pressed=true]')
-  await snap('stop')
   await p.keyboard.down('Space')
+  for (let i = 0; i < 4; i++) await p.keyboard.press('ArrowDown')
+  assert.equal(await p.locator('#spinLabel').textContent(), 'Back 100%')
+  await snap('stop')
   await p.waitForFunction(() =>
     document.querySelector('#tip').textContent.includes('Blue out'),
   )
@@ -70,7 +75,7 @@ try {
   )
   await snap('out')
   await turn(1)
-  await p.waitForSelector('[data-action=drive][aria-pressed=true]')
+  assert.ok(await p.locator('#spin').isHidden())
   await snap('line')
   assert.match(await p.locator('#tip').innerText(), /No penalty/i)
   await tap('swing')

@@ -159,8 +159,8 @@ try {
   await p.keyboard.press('Escape')
   await visible('#target')
   await tap('opponent')
-  await tap('stop')
   await p.keyboard.down('Space')
+  for (let i = 0; i < 4; i++) await p.keyboard.press('ArrowDown')
   await p.waitForFunction(
     () => parseFloat(document.querySelector('#fill').style.width) > 48,
   )

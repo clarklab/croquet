@@ -8,12 +8,12 @@ A mobile-first WebGL 2 croquet game with three original lawns. The game runs ent
 
 1. Choose **Play Game**, a mode, a lawn and a hoop width. **Club** is forgiving. **Precision** leaves 38 mm of clearance on each side of a centered ball, uses finer aim adjustments and tracks a separate set of records. Tap anywhere to skip the opening camera move.
 2. Drag left or right to aim. The arrows make finer adjustments. The crosshair aligns the shot with the current target or a setup position if the angle is too tight.
-3. Hold **Swing** and release as the white marker enters the green zone. The meter shows range on open grass. The ring predicts the actual finish, including rebounds from posts. Orange means the ball will go out.
+3. Hold **Swing**. Keep still for a normal drive or slide your thumb slightly to move the dot on the ball and add spin. Release as the white marker enters the green zone. The meter shows range on open grass. The ring predicts the actual finish, including rebounds from posts. Orange means the ball will go out.
 4. Roll the whole ball through the marked hoops in order, from either direction. If the ball stops in an opening, continue through on your next shot. Hit the striped peg to finish. Use the map button for an overhead route.
 
 Tom responds to the result of each stroke. Tap a reaction to skip it. After the ball stops, choose **Pause → Replay last shot** to see the strike in slow motion and follow the ball from the side. You can also watch the winning shot from the results. Replays run a private copy of the shot and never change the score. Replays require WebGL. Both graphics modes show the player reactions. Automatic reactions and the introduction respect reduced motion.
 
-On a keyboard, use the left and right arrows to aim, Space to charge and release, 1/2/3 for Stop/Drive/Follow, B to aim at the other ball, C to recenter, M for the map and Escape to pause.
+On a keyboard, use the left and right arrows to aim, Space to charge and release, arrow keys while holding Space to adjust spin, B to aim at the other ball, C to recenter, M for the map and Escape to pause.
 
 | Lawn | Hoops | Par |
 | --- | ---: | ---: |
@@ -27,9 +27,9 @@ In solo play, finish all three lawns at par or better at the same hoop width to 
 
 The first menu tap starts “Sunday Doubles,” an original 32-bar instrumental. **Pause → Music** toggles just the soundtrack. **Sound** mutes everything. Listen for the short chime when the meter enters green. The music drops under shots, dialogue and the crowd.
 
-A hoop triggers a team-colored **YEAH!** burst. The final peg adds a second wave of confetti and a louder cheer. Both renderers share the animation. Reduced motion replaces it with a still badge.
+Each score cycles through **YEAH!**, **BOOM!**, **WOO!** and **NICE!** in a shuffled order, with a different crowd call for each. The final peg adds a second wave of confetti and a louder cheer. Both renderers share the animation. Reduced motion replaces it with a still badge.
 
-To regenerate the two stereo MP3s in `public/audio`, run `python3 art/score.py` with NumPy, SciPy and FFmpeg installed. The normal build uses the checked-in recordings. With the development server running, use `node tests/encore.js` for a full round, `LITE=1` for light graphics and `REDUCE=1` for reduced motion.
+To regenerate the stereo MP3s in `public/audio`, run `python3 art/score.py` and `python3 art/cheers.py` with NumPy, SciPy and FFmpeg installed. The normal build uses the checked-in recordings. With the development server running, use `node tests/encore.js` for a full round, `LITE=1` for light graphics and `REDUCE=1` for reduced motion.
 
 ### Speech and rivalry scenes
 
@@ -40,7 +40,8 @@ Open **Pause → Dialogue & scenes** to choose voices with captions, voices alon
 ### Playing for position
 
 - **Aim blue** or **Aim red** lines up a full hit. Adjust the cut angle with the arrows, or drag to aim freely. The shot preview simulates a medium clearance while aiming, then follows the exact power during your swing. Each ball’s dots and ring show its own path and finish. Use the crosshair to return to the hoop.
-- **Drive** is the default each turn. Try **Stop** on a nearby ball for a firm clearance that leaves yours close to contact. Use **Follow** to keep rolling after the hit. The grass gradually dissipates the difference. Try a cut to leave your ball in front of the next hoop or block the other player’s route.
+- **Backspin** (drag down) leaves your ball near contact on close clearances. **Topspin** (drag up) helps it follow through. The grass gradually dissipates the difference.
+- **Sidespin** (drag left or right) bends the roll slightly and changes the rebound off a ball or post. Drag diagonally to mix both axes. Farther from center means more spin. Slide back to the starting point for a plain drive. The preview follows the dot and power together. Each shot starts centered.
 - Touching the white boundary takes the ball out of play until its next turn. Aim inward from the exit point. The shot counts normally with no extra penalty. An occupied spot moves the returning ball along the line into contact.
 
 This is a short arcade race using a boundary rule adapted from [Golf Croquet rules 6.4–6.7](https://www.croquet.org.uk/?Service=gcRules). The 180 Hz simulation models skid, rolling resistance, rebound and momentum transfer between balls. Both renderers read the same ball orientation, which follows its spin through the whole shot. The low tracking camera follows the roll, with distance and speed shown as it settles. The two players share a rig. Blue wears a blue polo and cap.

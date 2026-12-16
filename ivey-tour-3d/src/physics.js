@@ -1,3 +1,5 @@
+import { contactPoint } from './spin.js'
+
 // Coordinates in metres. Angles increase clockwise from the far end of the lawn.
 export const R = 0.092,
   POST = 0.032,
@@ -84,7 +86,6 @@ export function field(index, precision = false) {
 // faster than it changes linear speed. Turf erases the initial spin over the skid.
 const inertiaRatio = 2.5,
   slipDrag = 5.4,
-  startSpin = { stop: -0.38, drive: 0.16, follow: 1.18 },
   speedDrag = 0.13
 
 export function newBall(p) {
@@ -94,6 +95,7 @@ export function newBall(p) {
     vz: 0,
     sx: 0,
     sz: 0,
+    side: 0,
     rotation: [0, 0, 0, 1],
     roll: 0,
     crossing: 0,
@@ -109,7 +111,7 @@ function stopTime(speed) {
   return Math.log1p((speed * speedDrag) / DRAG) / speedDrag
 }
 
-function launchSpeed(range, spinRatio) {
+function launchSpeed(range, spinRatio, lateral) {
   if (range <= 0) return 0
   // Invert the continuous skid + roll curve once at impact, leaving the
   // distance meter and CPU predictions independent of frame rate.
@@ -118,9 +120,14 @@ function launchSpeed(range, spinRatio) {
   for (let i = 0; i < 32; i++) {
     const v = (lo + hi) * 0.5
     const slipTime = (v * (1 - spinRatio)) / ((1 + inertiaRatio) * slipDrag)
-    const skidTime = Math.abs(slipTime)
-    const u = v - slipDrag * slipTime
-    const skid = (v + u) * skidTime * 0.5
+    const across = (v * lateral) / (1 + inertiaRatio)
+    const skidTime = lateral
+      ? Math.hypot(slipTime, across / slipDrag)
+      : Math.abs(slipTime)
+    const forward = v - slipDrag * slipTime
+    const u = lateral ? Math.hypot(forward, across) : forward
+    const skid =
+      (lateral ? Math.hypot(v + forward, across) : v + forward) * skidTime * 0.5
     const roll = (u - DRAG * stopTime(u)) / speedDrag
     if (skid + roll < range) lo = v
     else hi = v
@@ -155,12 +162,17 @@ export function canEnter(b, aim) {
 export function strike(b, aim, power, stroke = 'drive') {
   if (!canEnter(b, aim)) return false
   b.out = false
-  const ratio = startSpin[stroke]
-  const speed = launchSpeed(MAX * clamp(power, 0, 1) ** 2, ratio)
+  const { x, y } = contactPoint(stroke)
+  const ratio = 0.16 + y * (y < 0 ? 0.54 : 1.02)
+  // Tilt the roll axis slightly to let turf grip pull the ball across
+  // during the skid. Store axial spin separately for throw on impact.
+  const lateral = x * 0.205
+  const speed = launchSpeed(MAX * clamp(power, 0, 1) ** 2, ratio, lateral)
   b.vx = Math.sin(aim) * speed
   b.vz = -Math.cos(aim) * speed
-  b.sx = b.vx * ratio
-  b.sz = b.vz * ratio
+  b.sx = b.vx * ratio - b.vz * lateral
+  b.sz = b.vz * ratio + b.vx * lateral
+  b.side = x * speed * 0.68
   b.shots++
   return true
 }
@@ -171,6 +183,7 @@ export function powerFor(d) {
 // Free motion over one short interval. Keep the integrated surface travel
 // separate from translation so the stripe spins up as the turf takes hold.
 function motion(b, time) {
+  const duration = time
   let { vx, vz, sx, sz } = b
   let dx = 0,
     dz = 0,
@@ -215,26 +228,39 @@ function motion(b, time) {
     sx = vx
     sz = vz
   }
-  return { dx, dz, rx, rz, vx, vz, sx, sz }
+  const side = b.side ? b.side * Math.exp(-2.45 * duration) : 0
+  return {
+    dx,
+    dz,
+    rx,
+    rz,
+    vx,
+    vz,
+    sx,
+    sz,
+    side,
+    ry: side ? (b.side - side) / 2.45 : 0,
+  }
 }
 
-// Premultiply a world-space rotation about (rz,0,-rx) by the previous
+// Premultiply a world-space rotation about (rz,ry,-rx) by the previous
 // attitude. The renderer can sample at any cadence without losing turns.
-function spin(b, rx, rz) {
-  if (!b.rotation || !(rx || rz)) return
-  const d = Math.hypot(rx, rz)
+function spin(b, rx, ry, rz) {
+  if (!b.rotation || !(rx || ry || rz)) return
+  const d = Math.hypot(rx, ry, rz)
   const half = d / (2 * R)
   b.roll += 2 * half
   const sin = Math.sin(half) / d
   const i = rz * sin,
+    j = ry * sin,
     k = -rx * sin,
     w = Math.cos(half)
   const [x, y, z, a] = b.rotation
   b.rotation = [
-    w * x + i * a - k * y,
-    w * y + k * x - i * z,
-    w * z + k * a + i * y,
-    w * a - i * x - k * z,
+    w * x + i * a + j * z - k * y,
+    w * y + k * x + j * a - i * z,
+    w * z + k * a + i * y - j * x,
+    w * a - i * x - j * y - k * z,
   ]
 }
 
@@ -329,7 +355,7 @@ function rebound({ a, b, post, nx, nz }, goals, events) {
     const speed = Math.hypot(a.vx, a.vz)
     a.x = nx ? -nx * xEdge : clamp(a.x, -xEdge, xEdge)
     a.z = nz ? -nz * zEdge : clamp(a.z, -zEdge, zEdge)
-    a.vx = a.vz = a.sx = a.sz = 0
+    a.vx = a.vz = a.sx = a.sz = a.side = 0
     a.out = true
     events('out', a, speed)
     return
@@ -362,6 +388,24 @@ function rebound({ a, b, post, nx, nz }, goals, events) {
   a.vz += impulse * nz
   a.sx += transfer * nx
   a.sz += transfer * nz
+  // Friction at the contact patch pushes the striker along the tangent
+  // (nz, -nx) and the other ball oppositely. Bound it by the normal hit.
+  const english = (a.side || 0) + (b?.side || 0)
+  if (english && impulse) {
+    const tangent = clamp(
+      english / ((b ? 2 : 1) * (1 + inertiaRatio)),
+      -0.105 * impulse,
+      0.105 * impulse,
+    )
+    a.vx += tangent * nz
+    a.vz -= tangent * nx
+    a.side -= tangent * inertiaRatio
+    if (b) {
+      b.vx -= tangent * nz
+      b.vz += tangent * nx
+      b.side -= tangent * inertiaRatio
+    }
+  }
   if (b) {
     b.vx -= impulse * nx
     b.vz -= impulse * nz
@@ -382,7 +426,8 @@ function advance(b, path, t, goals, events) {
     z = b.z
   b.x += path.dx * t
   b.z += path.dz * t
-  spin(b, path.rx * t, path.rz * t)
+  spin(b, path.rx * t, path.ry * t, path.rz * t)
+  if (b.side) b.side += (path.side - b.side) * t
   if (t === 1) {
     b.vx = path.vx
     b.vz = path.vz
@@ -392,6 +437,7 @@ function advance(b, path, t, goals, events) {
     for (const key of ['vx', 'vz', 'sx', 'sz'])
       b[key] += (path[key] - b[key]) * t
   }
+  if (!(b.vx || b.vz || b.sx || b.sz)) b.side = 0
   const g = goals[b.next]
   if (!g || g.peg || (b.x === x && b.z === z)) return
   const s = Math.sin(g.angle),

@@ -63,7 +63,7 @@
         <canvas id="lite" hidden></canvas>
         <div
           id="surface"
-          aria-label="Croquet lawn. Drag left or right to aim. Hold and release Swing to shoot."
+          aria-label="Croquet lawn. Drag left or right to aim. Hold Swing and drag to add spin. Release to shoot."
         ></div>
         <button id="intro" hidden aria-label="Skip player introduction">
           <span id="slate" hidden
@@ -79,11 +79,6 @@
           <div id="stats" class="panel"></div>
           <div id="options"></div>
           <div id="tactics" hidden>
-            <div id="strokes" role="group" aria-label="Stroke technique">
-              <button data-action="stop">Stop</button>
-              <button data-action="drive">Drive</button>
-              <button data-action="follow">Follow</button>
-            </div>
             <button id="opponent" data-action="opponent"></button>
           </div>
           <button id="taunt" data-action="taunt" hidden>Taunt</button>
@@ -95,6 +90,59 @@
           <button id="reaction" aria-label="Skip reaction" hidden>
             <span><strong></strong><small></small></span>
           </button>
+          <div id="spin" hidden>
+            <svg viewBox="0 0 144 144" aria-hidden="true">
+              <defs>
+                <radialGradient id="shell" cx=".34" cy=".24" r=".76">
+                  <stop stop-color="#fffc" />
+                  <stop offset=".34" stop-color="#fff1" />
+                  <stop offset=".64" stop-color="#16001722" />
+                  <stop offset=".92" stop-color="#010619aa" />
+                  <stop offset="1" stop-color="#fffeed55" />
+                </radialGradient>
+              </defs>
+              <circle
+                cx="72"
+                cy="72"
+                r="70"
+                fill="#061633f5"
+                stroke="#bfdaf0"
+                stroke-width="2"
+              />
+              <circle cx="72" cy="72" r="49" fill="currentColor" />
+              <circle
+                cx="72"
+                cy="72"
+                r="49"
+                fill="url(#shell)"
+                stroke="#fffb"
+                stroke-width="1.5"
+              />
+              <g fill="none" stroke="#fff8">
+                <ellipse cx="72" cy="72" rx="25" ry="49" />
+                <ellipse cx="72" cy="72" rx="49" ry="25" />
+                <path d="M23 72h98M72 23v98" stroke-width="1.6" />
+                <circle cx="72" cy="72" r="5" fill="#08183499" stroke="#fff" />
+              </g>
+              <g fill="white" text-anchor="middle">
+                <text x="72" y="18">TOP</text>
+                <text x="72" y="136">BACK</text>
+                <path d="M16 64l-8 8 8 8zM128 64l8 8-8 8z" />
+              </g>
+              <path id="spinLine" stroke="#ffde29" stroke-width="3" />
+              <g id="spinDot" transform="translate(72 72)">
+                <circle
+                  r="10"
+                  fill="#081632"
+                  stroke="#fff"
+                  stroke-width="1.5"
+                />
+                <circle r="6.8" fill="#ffdf24" />
+                <circle r="2" fill="#091634" />
+              </g>
+            </svg>
+            <span id="spinLabel">Drag for spin</span>
+          </div>
           <div id="console">
             <div id="tip"></div>
             <div id="power">
