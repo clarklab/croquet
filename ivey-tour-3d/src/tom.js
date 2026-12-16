@@ -28,6 +28,7 @@ function painted(parent, tex, w, h, light, detail = 1) {
   function grid(rows, reverse = false, subdivisions = detail) {
     // Subdivide the face twice and the larger garment panels once. A grid
     // shares its vertices, while UV seams retain independent samples.
+    if (tex.userData.software) subdivisions = Math.max(0, subdivisions - 1)
     for (let n = 0; n < subdivisions; n++)
       rows = transpose(transpose(rows.map(refine)).map(refine))
     const first = positions.length / 3
@@ -103,6 +104,7 @@ function complexion(skin, face, scale, rival) {
   const smile = [],
     regret = [],
     speech = [],
+    round = [],
     brows = []
   for (let i = 0; i < position.count; i++) {
     const u = position.getX(i) / scale,
@@ -132,11 +134,12 @@ function complexion(skin, face, scale, rival) {
       10 * lip + 6 * corner - 4 * cheek,
     )
     const drop = zone(0, 701, 192, 154) * smoothstep(y, 596, 641)
-    speech.push(-s * 3 * lip, -30 * drop + 3 * lip, -8 * drop + 4 * lip)
+    speech.push(-s * 3 * lip, -41 * drop + 5 * lip, -11 * drop + 5 * lip)
+    round.push(-s * 17 * corner, -4 * corner, 15 * lip + 4 * corner)
     brows.push(0, (6 + 2 * s) * brow, 1.8 * brow)
   }
   geometry.morphTargetsRelative = true
-  geometry.morphAttributes.position = [smile, regret, brows, speech].map(
+  geometry.morphAttributes.position = [smile, regret, brows, speech, round].map(
     (delta) => new T.Float32BufferAttribute(delta, 3),
   )
   // Carry the light over the cheekbones as they lift. Store the change
@@ -158,14 +161,18 @@ function complexion(skin, face, scale, rival) {
     },
   )
   skin.updateMorphTargets()
-  if (!rival) hairStrands(skin, face, scale)
-  const mouth = { value: 0 }
-  face.userData.speak = (weight = 0) => {
+  if (!rival && !material.map.userData.software) hairStrands(skin, face, scale)
+  const mouth = { value: 0 },
+    purse = { value: 0 }
+  face.userData.speak = (weight = 0, rounded = 0) => {
+    purse.value = rounded
+    skin.morphTargetInfluences[4] = rounded
     mouth.value = weight
     skin.morphTargetInfluences[3] = weight
   }
   const eyes = new T.Vector4()
-  face.userData.expression = (time, look, down, mood = 0) => {
+  skin.userData.features = { eyes, mouth, purse, rival }
+  face.userData.expression = (time, look, down, mood = 0, emphasis = 0) => {
     const pulse = (t) =>
       1 - smoothstep(Math.abs(t), 0.016, t < 0 ? 0.092 : 0.146)
     const beat = time % 9.63
@@ -175,7 +182,8 @@ function complexion(skin, face, scale, rival) {
     const weights = skin.morphTargetInfluences
     weights[0] = joy
     weights[1] = disappointment
-    weights[2] = 0.29 * Math.sin(time * 1.67) + 0.65 * glance - 0.1 * down
+    weights[2] =
+      0.29 * Math.sin(time * 1.67) + 0.65 * glance - 0.1 * down + 1.7 * emphasis
     eyes.set(
       pulse(beat - 0.82) + pulse(beat - 4.3) + pulse(beat - 7.87),
       look + 3.7 * glance,
@@ -185,6 +193,7 @@ function complexion(skin, face, scale, rival) {
   }
   material.onBeforeCompile = (shader) => {
     shader.uniforms.voiceOpen = mouth
+    shader.uniforms.roundLip = purse
     shader.uniforms.rival = { value: rival ? 1 : 0 }
     shader.uniforms.eyes = { value: eyes }
     shader.vertexShader =
@@ -208,6 +217,7 @@ function complexion(skin, face, scale, rival) {
       varying vec3 restNormal;
       uniform vec4 eyes;
       uniform float voiceOpen;
+      uniform float roundLip;
       uniform float rival;
     ` +
       shader.fragmentShader
@@ -239,7 +249,7 @@ function complexion(skin, face, scale, rival) {
       // Register the second head atlas to the shared eyes and jaw rig.
       float jawMask=smoothstep(490.,620.,y)*(1.-smoothstep(650.,830.,y));
       st+=rival*vec2(-10.,4.+17.*jawMask)/vec2(1774.,887.);
-      float aperture = 14.*voiceOpen*(1.-smoothstep(24.,90.,x))*(1.-vProfile.y);
+      float aperture = 18.*voiceOpen*(1.-smoothstep(20.,90.-35.*roundLip,x))*(1.-vProfile.y);
       float line = y-618.+rival*2.;
       st.y+=aperture*clamp(line*.4,-1.,1.)*(1.-smoothstep(12.,54.,abs(line)))/887.;
       vec4 skin = mix(texture2D(map, st),
@@ -267,7 +277,7 @@ function complexion(skin, face, scale, rival) {
       skin.rgb *= 1.-.23*(1.-rival)*shade*smoothstep(0.,28.,x)*(1.-smoothstep(200.,231.,x))*(1.-vProfile.y);
       if(aperture>.15){
         float edge=1.-smoothstep(aperture-.65,aperture+1.6,abs(line));
-        float tooth=(1.-smoothstep(-aperture*.42,-aperture*.25,line))*smoothstep(3.,11.,aperture);
+        float tooth=(1.-smoothstep(-aperture*.46,-aperture*.30,line))*smoothstep(3.,11.,aperture)*(1.-.87*roundLip);
         vec3 cavity=mix(vec3(.051,.009,.009),vec3(.58,.46,.37),tooth);
         skin.rgb=mix(skin.rgb,cavity,edge);
       }
@@ -983,13 +993,13 @@ export function trousers(parent, tex) {
 
 // Seamless cloth from the fixed shoes through the knees and hips up to
 // the turning shoulders. Shadow and colour passes use the same skeleton.
-export function outfit(body, waist, tex) {
+export function outfit(body, waist, tex, feet) {
   const knees = [-1, 1].map((s) => group(body, s * 0.166, 0.506, 0.045))
   const hips = group(body, 0, 0.947, 0)
   const jacket = shirt(body, tex.polo),
     pants = trousers(body, tex.trousers)
   body.updateWorldMatrix(true, true)
-  const bones = new T.Skeleton([body, ...knees, hips, waist])
+  const bones = new T.Skeleton([...feet, ...knees, hips, waist])
   for (const panel of [jacket, pants]) {
     const { geometry, material } = panel
     const positions = geometry.attributes.position
@@ -1000,7 +1010,8 @@ export function outfit(body, waist, tex) {
       const knee = T.MathUtils.smoothstep(y, 0.122, 0.491)
       const hip = T.MathUtils.smoothstep(y, 0.496, 0.868)
       const spine = T.MathUtils.smoothstep(y, 0.985, 1.27)
-      index.push(0, positions.getX(i) < 0 ? 1 : 2, 3, 4)
+      const leg = positions.getX(i) < 0 ? 0 : 1
+      index.push(leg, leg + 2, 4, 5)
       weight.push(1 - knee, knee - hip, hip - spine, spine)
     }
     geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(index, 4))
@@ -1013,16 +1024,20 @@ export function outfit(body, waist, tex) {
     body.add(clothing)
   }
   jacket.geometry.addEventListener('dispose', () => bones.dispose())
-  return (weight, flex, twist) => {
+  return (weight, flex, twist, step) => {
     hips.position.copy(waist.position)
     hips.rotation.set(0.07 * flex, twist, -0.035 * weight, 'YXZ')
     for (let i = 0; i < 2; i++) {
       const side = 2 * i - 1
-      const load = flex + 0.28 * side * weight
+      const foot = feet[i]
+      const [stride, lift] = step?.[i] ?? [0, 0]
+      foot.position.set(side * 0.2, lift, stride)
+      foot.rotation.x = -lift * 1.9
+      const load = flex + 0.28 * side * weight + lift * 8
       knees[i].position.set(
         side * (0.166 + 0.011 * flex) + 0.021 * weight,
-        0.506 - 0.01 * load,
-        0.045 + 0.029 * load,
+        0.506 - 0.01 * load + lift * 0.72,
+        0.045 + 0.029 * load + stride * 0.58 + waist.position.z * 0.42,
       )
       knees[i].rotation.set(0.06 * load, twist * 0.4, -0.042 * weight)
     }

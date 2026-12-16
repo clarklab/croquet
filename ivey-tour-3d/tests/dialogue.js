@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import { chromium, devices } from 'playwright'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
@@ -24,6 +25,7 @@ try {
   })
   const paths = []
   p.on('request', (r) => {
+    if (r.url().includes('/scenes/')) errors.push('Loaded a still ' + r.url())
     if (r.url().includes('/voices/')) paths.push(r.url().split('/').pop())
   })
   await p.addInitScript((lite) => {
@@ -60,6 +62,28 @@ try {
       path: 'screens/booth/' + (lite ? 'low' : 'gl') + name + '.jpg',
       quality: 95,
     })
+  // Compare the actors inside one spoken line, away from the subtitle
+  // and HUD. A new caption or a cut to another still must not count.
+  async function motion(label) {
+    const caption = await p.locator('#speech').textContent()
+    const pixels = async () =>
+      sharp(
+        await p.screenshot({
+          clip: { x: 62, y: 223, width: 266, height: 302 },
+        }),
+      )
+        .greyscale()
+        .raw()
+        .toBuffer()
+    const first = await pixels()
+    await p.waitForTimeout(365)
+    const next = await pixels()
+    assert.equal(await p.locator('#speech').textContent(), caption)
+    let changed = 0
+    for (let i = 0; i < first.length; i++)
+      if (Math.abs(first[i] - next[i]) > 25) changed++
+    assert.ok(changed > first.length * 0.045, label + ' appeared frozen')
+  }
   const phrase = (text) =>
     p.waitForFunction((text) => {
       const box = document.querySelector('#speech')
@@ -79,7 +103,7 @@ try {
   await p.waitForTimeout(290)
   await snap('start')
   await phrase('Excellent')
-  await p.waitForTimeout(320)
+  await motion('Thomas in the introduction')
   await snap('tom')
   await phrase('professional')
   await snap('preston')
@@ -89,10 +113,16 @@ try {
   assert.ok((await played()).length >= 3)
   await snap('aim')
   await tap('taunt')
+  await visible('#intro.film')
   await visible('#speech')
+  await motion('taunt')
   await snap('taunt')
   await p.waitForSelector('#speech[data-speaker="1"]:visible')
+  await motion('reply')
   await snap('reply')
+  await visible('#target')
+  assert.deepEqual(await shots(), [0, 0])
+  assert.ok(await p.locator('#taunt').isHidden())
   await tap('pause')
   await tap('booth')
   await snap('booth')

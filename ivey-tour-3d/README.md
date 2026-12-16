@@ -11,7 +11,7 @@ A mobile-first WebGL 2 croquet game with three original lawns. The game runs ent
 3. Hold **Swing** and release as the white marker enters the green zone. The meter shows range on open grass. The ring predicts the actual finish, including rebounds from posts. Orange means the ball will go out.
 4. Roll the whole ball through the marked hoops in order, from either direction. If the ball stops in an opening, continue through on your next shot. Hit the striped peg to finish. Use the map button for an overhead route.
 
-Tom responds to the result of each stroke. Tap a reaction to skip it. After the ball stops, choose **Pause → Replay last shot** to see the strike in slow motion and follow the ball from the side. You can also watch the winning shot from the results. Replays run a private copy of the shot and never change the score. Replays and reactions use WebGL. Automatic reactions and the introduction respect reduced motion.
+Tom responds to the result of each stroke. Tap a reaction to skip it. After the ball stops, choose **Pause → Replay last shot** to see the strike in slow motion and follow the ball from the side. You can also watch the winning shot from the results. Replays run a private copy of the shot and never change the score. Replays require WebGL. Both graphics modes show the player reactions. Automatic reactions and the introduction respect reduced motion.
 
 On a keyboard, use the left and right arrows to aim, Space to charge and release, 1/2/3 for Stop/Drive/Follow, B to aim at the other ball, C to recenter, M for the map and Escape to pause.
 
@@ -33,9 +33,9 @@ To regenerate the two stereo MP3s in `public/audio`, run `python3 art/score.py` 
 
 ### Speech and rivalry scenes
 
-In **Vs CPU**, Thomas faces Preston. Each lawn has its own introduction. Knocking a ball away or going out can trigger a confrontation, and each winner gets a different ending. Tap the screen to skip a scene. During a head-to-head round, press **Taunt** or T once per turn for a comeback. Both local players can use it. Solo keeps Tom’s shot reactions.
+In **Vs CPU**, Thomas faces Preston. Each lawn has its own introduction. Knocking a ball away or going out can trigger a confrontation, and each winner gets a different ending. Tap the screen to skip a scene. During a head-to-head round, press **Taunt** or T once per turn for a skippable, two-line exchange. Your aim and shot count are preserved. Both local players can use it. Solo keeps Tom’s shot reactions.
 
-Open **Pause → Dialogue & scenes** to choose voices with captions, voices alone, captions alone or silence, and to switch automatic scenes on or off. In either head-to-head mode, the same menu lets you watch all eight scenes. Gameplay waits for a scene to finish. Ordinary remarks play during the action. Reduced motion skips automatic scenes. Light graphics uses stills from the live cast. Captions stay available if audio is muted or a clip fails.
+Open **Pause → Dialogue & scenes** to choose voices with captions, voices alone, captions alone or silence, and to switch automatic scenes on or off. In either head-to-head mode, the same menu lets you watch all eight scenes. Gameplay waits for a scene to finish. Ordinary remarks play during the action. Reduced motion skips automatic scenes. Both graphics modes animate the 3D cast. Captions stay available if audio is muted or a clip fails.
 
 ### Playing for position
 
@@ -77,7 +77,11 @@ The 124 short recordings in `public/voices` ship as static assets. Playing a mat
 
 Edit `src/script.js` to change the dialogue. Each entry has a speaker (0 for Thomas, 1 for Preston), voice direction, caption and optional stage action. To replace a take, move the previous MP3 out of `public/voices`. With FFmpeg installed and `ELEVENLABS_API_KEY` set in the local shell, run `node art/voices.js manor-1` to record that take. Omitting the take IDs records all missing files. New recordings consume ElevenLabs credits. Raw takes stay in the ignored `screens/booth` directory. The build never invokes this tool.
 
-Run `node art/stills.js` after changing the cinematics to update the light graphics panels. `node tests/dialogue.js` and `LITE=1 node tests/dialogue.js` exercise playback, captions, skipping, pausing, the scuffle and handoff. `node tests/endings.js` plays two rounds through both endings.
+The two players share an articulated rig. The shoes drive the lower leg bones, the sleeves and forearms follow an elbow solver, and the hands blend between grips, fists, open palms and pointing poses. Speech amplitude drives the jaw and a frequency estimate shapes the lips. These are approximations, without phoneme timestamps. Stage directions, line delivery and listener timing drive body gestures.
+
+Light graphics uses a software depth buffer to draw lower-detail versions of the same meshes onto the lawn. Emergency panels and baked swings cover the transition after a graphics failure and remain available if the meshes cannot load or draw. Run `node art/stills.js` to refresh those panels after changing the cinematics.
+
+`node tests/dialogue.js` and `LITE=1 node tests/dialogue.js` exercise playback, captions, skipping, pausing, the scuffle and handoff. `node tests/endings.js` plays two rounds through both endings.
 
 ## Assets and tests
 

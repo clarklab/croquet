@@ -2,6 +2,7 @@ import { stage, resetCast } from './cinema.js'
 import { makeBlue, watch } from './opponent.js'
 import { spectatorVisible } from './match.js'
 import { replayRig } from './replay.js'
+import { addressLine } from './performance.js'
 import { reaction } from './reactions.js'
 import * as T from 'three'
 import { V, mesh, group, blob, makeThomas, texture } from './models.js'
@@ -412,6 +413,9 @@ export async function matchView(render, field, balls, champion) {
         pose,
         b,
         time,
+        state.speech,
+        1 - turn,
+        state.reduced,
       )
     }
     thomas(
@@ -423,6 +427,7 @@ export async function matchView(render, field, balls, champion) {
       intro,
       rolling ? state.rollingTime : 0,
     )
+    addressLine(thomas.rig, state)
     feet.visible = malletShadow.visible =
       !!state.reaction || !rolling || distance(pose, b) < shot.pull + 0.35
     feet.position
@@ -443,6 +448,7 @@ export async function matchView(render, field, balls, champion) {
     players3D.forEach((actor, id) =>
       actor.rig.face.userData.speak(
         state.speech?.speaker === id ? state.speech.mouth : 0,
+        state.speech?.speaker === id ? state.speech.rounded : 0,
       ),
     )
     portraitLight(

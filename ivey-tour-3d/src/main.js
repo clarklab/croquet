@@ -437,7 +437,7 @@ function showScene(key, done) {
   cancelInput()
   audio.roll(0)
   state.introTime = 3
-  state.movie = booth.movie(key)
+  state.movie = key === 'taunt' ? booth.taunt(state.turn) : booth.movie(key)
   state.curtain = 2
   state.reduced = reduced.matches
   state.afterMovie = done
@@ -446,7 +446,8 @@ function showScene(key, done) {
   $('intro').classList.add('film')
   $('intro').setAttribute('aria-label', 'Skip scene')
   $('playerName').hidden = true
-  $('slate').querySelector('strong').textContent = scenes[key][0]
+  $('slate').querySelector('strong').textContent =
+    key === 'taunt' ? 'Trading shots' : scenes[key][0]
   $('slate').hidden = false
   $('intro').hidden = false
 }
@@ -501,7 +502,12 @@ async function start() {
     const intro =
       !introduced.has(course) &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches
-    state = { time: 0, turn: 0, introTime: intro ? 0 : 3 }
+    state = {
+      time: 0,
+      turn: 0,
+      introTime: intro ? 0 : 3,
+      reduced: reduced.matches,
+    }
     view = await showRound(arena, balls, unlocked())
     introduced.add(course)
     if (view.lite || !intro) skipIntro()
@@ -571,9 +577,9 @@ document.addEventListener('click', (e) => {
       boothMenu()
       break
     case 'taunt':
-      if (ready() && mode && !state.taunted) {
+      if (ready() && mode && booth.enabled() && !state.taunted) {
         state.taunted = true
-        booth.taunt(state.turn)
+        showScene('taunt')
       }
       break
     case 'precision':
@@ -914,7 +920,7 @@ function cancelInput() {
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 function cutaway(kind) {
   const s = state
-  if (view.lite || reduced.matches || !kind) return
+  if (!view.liveCast || reduced.matches || !kind) return
   s.reaction = {
     kind,
     age: 0,
@@ -954,7 +960,10 @@ function animate(delta) {
       !automatic() &&
       booth.busy() &&
       s.time - s.winTime < 4.5
-    if (view.lite || (s.reaction.age >= s.reaction.duration && !waitForLine))
+    if (
+      !view.liveCast ||
+      (s.reaction.age >= s.reaction.duration && !waitForLine)
+    )
       exitReaction()
     return
   }

@@ -10,13 +10,30 @@ function image(name) {
   return img
 }
 
-// The same simulation can continue without a WebGL context. Project the
-// lawn into a regular 2D canvas and use swing frames baked from Tom's rig.
+// Use the same live articulated cast even without a WebGL context. Retain
+// the original baked swing only as a last resort if the 3D assets fail.
 export function lawnView(canvas, field, balls, champion) {
   const c = canvas.getContext('2d', { alpha: false })
-  const jerseys = [image(champion ? 'gold' : 'swing')]
-  const waiting = balls.length === 2 ? image('waiting') : null
-  if (waiting) jerseys.push(image('blue'))
+  let actors,
+    disposed = false,
+    waiting
+  const jerseys = []
+  function sprites(error) {
+    if (error) console.warn(error)
+    actors = null
+    if (jerseys.length || disposed) return
+    jerseys.push(image(champion ? 'gold' : 'swing'))
+    if (balls.length === 2) {
+      waiting = image('waiting')
+      jerseys.push(image('blue'))
+    }
+  }
+  const ready = import('./cast.js')
+    .then(({ cast }) => cast(balls.length === 2, champion))
+    .then((group) => {
+      if (!disposed) actors = group
+    })
+    .catch(sprites)
   const skyline = image(['manor', 'amber', 'bay'][field.index])
   const grass = grassLayer(image('turf'), field.index)
   const rig = cameraRig()
@@ -49,8 +66,7 @@ export function lawnView(canvas, field, balls, champion) {
     c.fillStyle = color
     c.fill()
   }
-  // Cut between stills rendered from the same live cast on phones
-  // without WebGL. Reuse the audio clock and the full subtitle track.
+  // Emergency backdrop only if even the software actor assets are unavailable.
   let panels, previous
   function theatre(shot) {
     if (!panels) {
@@ -98,8 +114,20 @@ export function lawnView(canvas, field, balls, champion) {
     )
   }
   function draw(s, elapsed) {
+    try {
+      return paint(s, elapsed)
+    } catch (error) {
+      if (!actors) throw error
+      sprites(error)
+      return paint(s, elapsed)
+    }
+  }
+  function paint(s, elapsed) {
     if (!w || !h) resize()
-    if (s.movie) {
+    // A context can disappear mid-stroke. Keep the players visible
+    // while the software rig loads its textures in the background.
+    if (!actors && !jerseys.length) sprites()
+    if (s.movie && !actors) {
       theatre(s.movie)
       return { x: 0, y: 0 }
     }
@@ -107,7 +135,8 @@ export function lawnView(canvas, field, balls, champion) {
     const ball = balls[s.turn]
     const goal = field.goals[ball.next] || field.goals.at(-1)
     const roll = s.phase === 'roll' || s.phase === 'end'
-    const eye = rig(s, balls, w / h, h, elapsed)
+    const gameCamera = s.movie ? null : rig(s, balls, w / h, h, elapsed)
+    const eye = actors ? actors.pose(s, balls, w, h, gameCamera) : gameCamera
     const lens = h / (2 * Math.tan((eye.fov * Math.PI) / 360))
     const horizon = h * 0.5 - lens * Math.tan(eye.pitch)
     const sin = Math.sin(eye.heading),
@@ -147,6 +176,15 @@ export function lawnView(canvas, field, balls, champion) {
       }
     }
     grass(c, w, h, horizon, lens, eye)
+    if (actors && (s.movie || s.reaction)) {
+      if (s.movie)
+        for (const side of [-1, 1]) {
+          const p = project({ x: side * 0.57, z: 0 })
+          oval(p, 0.35 * p.k, 0.052 * p.k, '#12220c69')
+        }
+      actors.draw(c, w, h)
+      return { x: 0, y: 0 }
+    }
     // Trim lines to the near plane.
     function segment(a, b, col, width) {
       let p = project(a),
@@ -202,7 +240,8 @@ export function lawnView(canvas, field, balls, champion) {
     const origin = roll ? s.origin : ball
     const objects = [...field.goals, ...balls.filter((_, i) => i !== s.parked)]
     if (
-      waiting?.naturalWidth &&
+      (actors || waiting?.naturalWidth) &&
+      s.waiting &&
       spectatorVisible(s.waiting, origin, s.aim, balls)
     )
       objects.push(s.waiting)
@@ -215,6 +254,7 @@ export function lawnView(canvas, field, balls, champion) {
         const head = project(obj, 1.94)
         const height = ((p.y - head.y) * 2.08) / 1.94
         oval(p, 0.31 * p.k, 0.08 * p.k, '#06210762')
+        if (actors) continue
         c.drawImage(
           waiting,
           (1 - s.turn) * 256,
@@ -388,7 +428,7 @@ export function lawnView(canvas, field, balls, champion) {
       }
     }
     if (
-      player.naturalWidth &&
+      (actors || player?.naturalWidth) &&
       distance(ball, origin) < 2.45 &&
       project(origin).d > 0.45
     ) {
@@ -416,19 +456,21 @@ export function lawnView(canvas, field, balls, champion) {
           k * 0.059,
           'rgba(10,23,14,' + 0.42 * Math.exp(-(s.swing ** 2) * 8) + ')',
         )
-      c.drawImage(
-        player,
-        (frame % 4) * 256,
-        Math.floor(frame / 4) * 512,
-        256,
-        512,
-        p.x - k,
-        p.y - k * 1.94,
-        k * 1.28,
-        k * 2.56,
-      )
+      if (!actors)
+        c.drawImage(
+          player,
+          (frame % 4) * 256,
+          Math.floor(frame / 4) * 512,
+          256,
+          512,
+          p.x - k,
+          p.y - k * 1.94,
+          k * 1.28,
+          k * 2.56,
+        )
     }
     c.globalAlpha = 1
+    if (actors) actors.draw(c, w, h)
     const age = s.time - pop
     if (age < 1)
       for (let i = 0; i < 34; i++) {
@@ -442,6 +484,10 @@ export function lawnView(canvas, field, balls, champion) {
     return { x: (t.x * 2) / w - 1, y: 1 - (t.y * 2) / h }
   }
   return {
+    ready,
+    get liveCast() {
+      return !!actors
+    },
     resize,
     draw,
     burst(p, t) {
@@ -449,6 +495,8 @@ export function lawnView(canvas, field, balls, champion) {
       pop = t
     },
     dispose() {
+      disposed = true
+      actors = null
       canvas.width = canvas.height = 1
     },
   }

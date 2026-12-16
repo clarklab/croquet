@@ -1,5 +1,7 @@
 import { Euler, MathUtils, Vector3 } from 'three'
 
+import { performancePose, gesture } from './performance.js'
+
 // Stage directions in body space. The IK rig keeps the feet planted and the
 // shoulders, elbows and wrists connected through the argument.
 function actor(rig, id, shot, reduced) {
@@ -9,6 +11,7 @@ function actor(rig, id, shot, reduced) {
     side = blue ? -1 : 1
   const speaking = speaker === id
   const voice = speaking ? mouth : 0
+  const p = performancePose(shot, id, reduced)
   const beat = reduced ? 0 : Math.sin(t * (blue ? 7.3 : 4.4))
   const ease = (a, b) => MathUtils.smootherstep(age, a, b)
   const slap = action === 'slap'
@@ -19,6 +22,8 @@ function actor(rig, id, shot, reduced) {
   const guard = action === 'square' || clash
   const handshake = action === 'offer' || action === 'snub'
   const snub = action === 'snub'
+  const conversational = !duel && !guard && !recoil && !handshake
+  const accent = conversational ? 1 : 0.32
   const impact = clash ? ease(0, 0.16) - ease(0.21, 0.42) : 0
   const pain = blue ? (recoil ? 1 : clash || slap ? ease(0.16, 0.49) : 0) : 0
   const jerk =
@@ -36,44 +41,55 @@ function actor(rig, id, shot, reduced) {
         ? 0.25
         : 1
     : 0
-  const breath = Math.sin(t * (blue ? 2.8 : 1.85) + id)
+  const breath = reduced ? 0 : Math.sin(t * (blue ? 2.8 : 1.85) + id)
   const forward =
     (speaking ? 0.065 : 0.018) +
     0.018 * breath +
     0.12 * extension +
     0.13 * pain -
-    0.16 * jerk
+    0.16 * jerk +
+    p.lean * accent
   const yaw = side * (duel ? 1.33 : handshake ? 1.2 : 0.91)
   pivot.visible = true
   hammer.visible = false
   pivot.rotation.y = yaw - body.rotation.y
   pivot.position.copy(body.position).applyQuaternion(pivot.quaternion).negate()
-  pivot.position.x -= side * 0.57
+  pivot.position.x += Math.sin(yaw) * p.stride - side * 0.57
+  pivot.position.z += Math.cos(yaw) * p.stride
   waist.position.set(
-    0.018 * breath,
-    0.955 + 0.006 * breath - 0.025 * pain,
+    0.018 * breath + p.shift * accent,
+    0.946 + 0.006 * breath - 0.025 * pain + p.lift * accent * 0.4,
     0.026 * extension,
   )
   waist.rotation.set(
     forward,
-    side * (0.055 + 0.03 * beat),
+    side * (0.055 + 0.03 * beat) + p.twist * accent,
     side * (0.022 * breath + 0.06 * pain),
     'YXZ',
   )
-  stance(0.23 * breath, forward, side * 0.04)
+  stance(
+    0.23 * breath + p.shift * 8,
+    forward,
+    side * 0.04 + p.twist * 0.3,
+    p.steps,
+  )
   face.position.set(0, 1.65, 0.148)
   const look =
     side *
     ((duel ? 0.05 : handshake ? 0.13 : 0.38) - 0.28 * pain + 0.042 * beat)
   face.rotation.set(
     (blue ? 0.044 : -0.032) +
-      voice * 0.072 +
+      voice * 0.037 +
+      p.pitch * accent +
       0.16 * pain +
       (duel ? 0.25 : 0) -
       jerk * 0.16 +
       0.032 * beat,
-    look,
-    side * (blue ? 0.085 : -0.045) + 0.035 * breath + 0.15 * pain,
+    look + (p.headTurn - p.twist * 0.65) * accent,
+    side * (blue ? 0.055 : -0.045) +
+      0.035 * breath +
+      0.15 * pain +
+      p.tilt * accent,
     'YXZ',
   )
   throat.rotation.x = face.rotation.x * 0.37
@@ -81,11 +97,20 @@ function actor(rig, id, shot, reduced) {
     t + id * 1.2,
     side * 4,
     pain * 6,
-    blue ? (pain ? -1 : speaking ? -0.49 : -0.23) : speaking ? 0.58 : 0.25,
+    pain ? -1 : p.mood,
+    p.beat,
   )
-  face.userData.speak(voice)
+  face.userData.speak(voice, speaking ? shot.rounded : 0)
   for (const [index, arm] of arms.entries()) {
     const hand = index ? 1 : -1
+    if (
+      conversational ||
+      (!blue && (guard || recoil)) ||
+      (handshake && index !== 0)
+    ) {
+      gesture(arm, body, hand, p, shot)
+      continue
+    }
     let x = hand * 0.285,
       y = 0.899 + breath * 0.012,
       z = 0.135
@@ -140,19 +165,11 @@ function actor(rig, id, shot, reduced) {
         y += 0.61 * toss
         z += 0.035 * toss
       }
-    } else if (!duel && speaking && hand === side) {
-      const point = action === 'indicate'
-      y += point ? 0.48 : 0.24 + 0.075 * beat + 0.08 * voice
-      x += hand * (point ? 0.23 : 0.05)
-      z += point ? 0.26 : 0.2 + voice * 0.051
-      curl = 0.21
     }
     const local = new Vector3(x, y, z)
       .applyQuaternion(body.quaternion)
       .add(body.position)
-    const open =
-      (handshake && index === 0) ||
-      (!duel && !guard && !recoil && speaking && hand === side)
+    const open = handshake && index === 0
     arm.release(
       local,
       open
@@ -170,7 +187,7 @@ export function stage(players, shot, camera, reduced) {
   const aspect = camera.aspect,
     side = speaker ? 1 : -1
   const wide =
-    index === 0 ||
+    (index === 0 && !shot.taunt) ||
     (!!action &&
       action !== 'inspect' &&
       action !== 'sulk' &&
@@ -182,12 +199,12 @@ export function stage(players, shot, camera, reduced) {
     camera.lookAt(0, 1.33, 0.17)
     camera.fov = 41
   } else if (wide) {
-    const height = action ? 1.18 : 1.25
-    const range = Math.max(1.72, 1.088 / aspect)
+    const height = 1.09
+    const range = Math.max(1.45, 1.14 / aspect)
     camera.position.set(
       -0.22 + 0.26 * drift,
       1.43 + 0.075 * drift,
-      range * 2.06 - 0.08 * drift,
+      range * 2.06 - 0.16 * drift,
     )
     camera.lookAt(0, height, 0.1)
     camera.fov = 49
@@ -197,13 +214,31 @@ export function stage(players, shot, camera, reduced) {
       camera.fov -= kick * 4
     }
   } else {
-    const d = Math.max(1.25, 0.69 / aspect) - 0.076 * drift
+    // Reverse angles keep eye lines consistent. Frame the hands for the
+    // setup, then cut closer to the face for a dry punchline.
+    const medium =
+      shot.taunt ||
+      index === 1 ||
+      ['whining', 'boastful', 'surprised', 'delighted', 'excited'].includes(
+        shot.delivery,
+      )
+    const d =
+      Math.max(medium ? 1.55 : 1.24, (medium ? 0.99 : 0.706) / aspect) -
+      0.14 * drift
+    const angle = 0.71 - 0.135 * drift
     camera.position.set(
-      side * (0.39 - d * 0.55),
-      1.55 + drift * 0.055,
-      0.17 + d * 0.835,
+      side * (0.36 - d * Math.sin(angle)),
+      1.48 + drift * 0.105,
+      0.17 + d * Math.cos(angle),
     )
-    camera.lookAt(side * 0.36, 1.544, 0.16)
+    // Follow the head through a lean without losing the look space in
+    // front of the speaker or allowing the cap to leave a phone frame.
+    const head = players[speaker].rig.face.getWorldPosition(new Vector3())
+    camera.lookAt(
+      0.35 * side * 0.36 + 0.65 * head.x - side * 0.102,
+      medium ? 1.457 : 1.548,
+      0.155,
+    )
     camera.fov = 38
   }
   camera.updateProjectionMatrix()

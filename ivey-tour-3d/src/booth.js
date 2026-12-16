@@ -107,7 +107,9 @@ export function say(group, who) {
 export function taunt(who) {
   if (!enabled() || sequence?.film) return
   const a = pick('taunt', who)
-  begin([a, who ? pick('taunt', 0) : pick('retort')])
+  const exchange = begin([a, who ? pick('taunt', 0) : pick('retort')], true)
+  exchange.taunt = true
+  return exchange
 }
 export function warm(key) {
   scenes[key][1].forEach((_, i) => load(takeId(key, i)))
@@ -122,14 +124,20 @@ function cue(seq) {
   seq.silence?.()
   seq.silence = null
   const take = seq.takes[seq.index]
-  const [speaker, , text, action] = take.line
+  const [speaker, delivery, text, action] = take.line
   Object.assign(seq, {
     speaker,
+    delivery,
     text,
     action,
     take,
     age: 0,
     mouth: 0,
+    rounded: 0,
+    accent: 0,
+    progress: 0,
+    duration: Math.max(1.3, text.length / 16),
+    contact: false,
     started: false,
     waiting: 0,
     last: performance.now(),
@@ -201,18 +209,36 @@ export function tick() {
   seq.elapsed += delta
   seq.progress = Math.min(1, seq.age / seq.duration)
   const buffer = seq.take.buffer
-  let open = 0
+  // Jaw motion follows the syllable envelope. Compare a low-pass copy
+  // with the full signal for pursed vowels versus brighter consonants.
+  let open = 0,
+    rounded = 0
   if (buffer && seq.age < buffer.duration) {
     const pcm = buffer.getChannelData(0)
     const at = Math.floor(buffer.sampleRate * seq.age)
-    let sum = 0
-    for (let i = at; i < Math.min(pcm.length, at + 1024); i += 4)
-      sum += pcm[i] * pcm[i]
-    open = Math.min(1, Math.sqrt(sum / 256) * 5.2)
-  } else if (!buffer && seq.progress < 0.95) {
-    open = 0.36 + 0.29 * Math.sin(seq.age * 28)
+    const end = Math.min(pcm.length, at + Math.round(buffer.sampleRate * 0.033))
+    const alpha = 1 - Math.exp((-2 * Math.PI * 690) / buffer.sampleRate)
+    let sum = 0,
+      low = 0,
+      bass = 0
+    for (let i = at; i < end; i++) {
+      low += (pcm[i] - low) * alpha
+      sum += pcm[i] ** 2
+      bass += low * low
+    }
+    open = Math.min(
+      1,
+      Math.max(0, Math.sqrt(sum / Math.max(1, end - at)) - 0.008) ** 0.8 * 4.35,
+    )
+    rounded =
+      open * Math.min(1, Math.max(0, (bass / (sum + 0.00001) - 0.37) * 2.2))
+  } else if (!buffer && seq.progress < 0.96) {
+    open = 0.41 + 0.28 * Math.sin(seq.age * 28) + 0.13 * Math.cos(seq.age * 17)
+    rounded = open * (0.5 + 0.5 * Math.cos(seq.age * 13))
   }
-  seq.mouth += (open - seq.mouth) * (1 - Math.exp(-delta * 30))
+  seq.mouth += (open - seq.mouth) * (1 - Math.exp(-delta * 38))
+  seq.rounded += (rounded - seq.rounded) * (1 - Math.exp(-delta * 19))
+  seq.accent += (open - seq.accent) * (1 - Math.exp(-delta * 9))
   if (seq.age >= seq.duration + (seq.film ? 0.32 : 0.19)) {
     if (++seq.index === seq.takes.length) {
       stop()

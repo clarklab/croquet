@@ -198,8 +198,8 @@ function mallet(parent, champion) {
 
 // A suede court shoe with a flat outsole, raised quarter, stitched toe,
 // inset green trim, tongue and crossed laces following the instep.
-function courtShoe(parent, side) {
-  const shoe = group(parent, 0.2 * side, 0, 0)
+function courtShoe(parent, side, simple) {
+  const shoe = group(parent)
   shoe.rotation.y = 0.22 * side
   // Cross sections from the heel through the widest part to the toe.
   const lasts = [
@@ -219,16 +219,24 @@ function courtShoe(parent, side) {
     [0.214, 0.021, 0.05],
     [0.217, 0.001, 0.04],
   ]
+  const slices = simple ? 8 : 16
   function panel(color, from, to, section) {
     const points = [],
       indices = []
     for (let j = from; j <= to; j++) {
       const [z, w, h] = lasts[j]
-      for (let k = 0; k <= 16; k++) {
-        points.push(...section(z, w, h, k / 16))
+      for (let k = 0; k <= slices; k++) {
+        points.push(...section(z, w, h, k / slices))
         if (j === from || k === 0) continue
         const i = points.length / 3 - 1
-        indices.push(i - 18, i - 1, i, i - 18, i, i - 17)
+        indices.push(
+          i - slices - 2,
+          i - 1,
+          i,
+          i - slices - 2,
+          i,
+          i - slices - 1,
+        )
       }
     }
     const g = new T.BufferGeometry()
@@ -268,6 +276,7 @@ function courtShoe(parent, side) {
         z,
       ]
     })
+    if (simple) continue
     for (let j = 5; j <= 8; j++) {
       const [z, w, h] = lasts[j]
       const [z1, w1, h1] = lasts[j + 1]
@@ -391,12 +400,13 @@ function grip(hands, side, portrait, skin) {
     const path = new T.CatmullRomCurve3(
       knots.map(([x, y, z]) => V(x, y, z * sign).multiplyScalar(0.001)),
     )
-    const steps = (knots.length - 1) * 2
-    const around = 10
+    const rate = skin.userData.software ? 1 : 2
+    const steps = (knots.length - 1) * rate
+    const around = skin.userData.software ? 6 : 10
     for (let j = 0; j <= steps; j++) {
       const t = j / steps,
-        k = Math.floor(j / 2)
-      const radius = 0.0005 * (knots[k][3] + knots[Math.ceil(j / 2)][3])
+        k = Math.floor(j / rate)
+      const radius = 0.0005 * (knots[k][3] + knots[Math.ceil(j / rate)][3])
       const center = path.getPoint(t),
         axis = path.getTangent(t)
       const width = V(0, 1, 0).addScaledVector(axis, -axis.y).normalize()
@@ -431,20 +441,36 @@ function grip(hands, side, portrait, skin) {
           curl *
           (thumb ? 0.005 : 0.013 * T.MathUtils.smoothstep(t, 0.47, 0.97))
         if (thumb) fist.y -= curl * 0.012
-        // A third pose straightens the fingers from the knuckles. Their
-        // centre lines stay separated at the tips of the open hand.
+        // Uncurl from the knuckles with a slight fan. Round the distal
+        // ends over the final rings. Keep the ring winding on both hands.
+        const fingertip = Math.max(0, (t - 0.84) / 0.16)
+        const pad = Math.cos((fingertip * Math.PI) / 2)
+        const along = Math.min(1, t / 0.84)
+        const reach = along * 0.92 + 0.08 * Math.sin((fingertip * Math.PI) / 2)
+        const baseY = knots[0][1] * 0.001
+        const openRadius =
+          (thumb ? 0.0115 : 0.0102 - Math.abs(baseY) * 0.042) *
+          (1 - 0.12 * along) *
+          pad
         const open = thumb
           ? V(
-              -0.056 + 0.09 * t - 0.54 * w * radius,
-              0.009 + 0.055 * t + 0.84 * w * radius,
-              sign * (0.006 - 0.027 * t + d * radius),
+              -0.054 + 0.084 * reach - 0.52 * w * openRadius,
+              0.011 + 0.05 * reach + 0.86 * w * openRadius,
+              sign * (0.004 - 0.018 * reach) + d * openRadius,
             )
           : V(
-              knots[0][0] * 0.001 +
-                t * (0.119 - 0.018 * Math.abs(knots[0][1] / 30)),
-              knots[0][1] * 0.001 * (1 + 0.29 * t),
-              sign * (-0.03 + 0.012 * t * t),
-            ).addScaledVector(V(0, w, d * sign), radius)
+              -0.018 +
+                reach *
+                  (0.108 -
+                    0.013 * Math.abs(baseY / 0.03) -
+                    (baseY < -0.02 ? 0.014 : 0)),
+              baseY * (1 + 0.2 * reach) + w * openRadius,
+              sign *
+                (-0.019 -
+                  0.005 * Math.sin(reach * Math.PI) +
+                  0.015 * reach ** 3) +
+                d * openRadius,
+            )
         ring(
           p,
           i / around,
@@ -460,6 +486,8 @@ function grip(hands, side, portrait, skin) {
       }
     }
   }
+  const indexStart = verts.length
+  let indexEnd
   for (let i = 0; i < 4; i++) {
     const y = [29, 9, -11, -29][i],
       r = [11.8, 12.1, 11.1, 9.25][i]
@@ -480,6 +508,7 @@ function grip(hands, side, portrait, skin) {
       [end, y - 5, 31, r * 0.38],
       [end - 1, y - 5, 31, 0],
     ])
+    if (!i) indexEnd = verts.length
   }
   digit(
     [
@@ -516,14 +545,43 @@ function grip(hands, side, portrait, skin) {
   geo.deleteAttribute('normal')
   geo.computeVertexNormals()
   const openNormals = geo.attributes.normal
-  function clench(raised, open = false) {
-    if (open) {
-      geo.setAttribute('position', openPositions)
-      geo.setAttribute('normal', openNormals)
+  const moving = gripPositions.clone()
+  const normals = gripNormals.clone()
+  let lastFlex, lastPoint
+  function clench(raised, open = false, point = 0) {
+    const flex = Number(open)
+    if (!raised || (point === 0 && (flex === 0 || flex === 1))) {
+      geo.setAttribute(
+        'position',
+        !raised ? gripPositions : flex ? openPositions : clenchedPositions,
+      )
+      geo.setAttribute(
+        'normal',
+        !raised ? gripNormals : flex ? openNormals : clenchedNormals,
+      )
       return
     }
-    geo.setAttribute('position', raised ? clenchedPositions : gripPositions)
-    geo.setAttribute('normal', raised ? clenchedNormals : gripNormals)
+    if (point !== lastPoint || flex !== lastFlex) {
+      for (let i = 0; i < moving.array.length; i++) {
+        // First finger follows the palm rings in the hand mesh.
+        const f = i >= indexStart && i < indexEnd ? Math.max(point, flex) : flex
+        moving.array[i] = T.MathUtils.lerp(
+          clenchedPositions.array[i],
+          openPositions.array[i],
+          f,
+        )
+        normals.array[i] = T.MathUtils.lerp(
+          clenchedNormals.array[i],
+          openNormals.array[i],
+          f,
+        )
+      }
+      moving.needsUpdate = normals.needsUpdate = true
+      lastFlex = flex
+      lastPoint = point
+    }
+    geo.setAttribute('position', moving)
+    geo.setAttribute('normal', normals)
   }
   clench(false)
   return { palm, wrist: V(-0.073, 0, 0), clench }
@@ -666,9 +724,9 @@ function arm(pivot, body, waist, hands, tex, side, portrait, skin) {
     palm.position.copy(restPosition)
     palm.quaternion.copy(restRotation)
   }
-  function release(center, rotation, open = false) {
+  function release(center, rotation, open = false, point = 0) {
     if (palm.parent !== pivot) pivot.add(palm)
-    clench(true, open)
+    clench(true, open, point)
     palm.position.copy(center)
     palm.rotation.copy(rotation)
   }
@@ -730,14 +788,17 @@ export function makeThomas(parent, champion, tex, portrait = false) {
   const pivot = group(parent)
   const body = group(pivot, -0.527, 0, 0.29)
   body.rotation.y = 1.24
-  if (!portrait) {
-    const fixed = group(body)
-    for (const i of [-1, 1]) courtShoe(fixed, i)
-    batch(fixed)
-  }
+  const feet = [-1, 1].map((side) => {
+    const ankle = group(body, side * 0.2)
+    if (!portrait) {
+      courtShoe(ankle, side, tex.polo.userData.software)
+      batch(ankle)
+    }
+    return ankle
+  })
   const waist = group(body, 0, 0.947, 0)
   const torso = group(waist, 0, -0.947, 0)
-  const stance = outfit(body, waist, tex)
+  const stance = outfit(body, waist, tex, feet)
   // Horizontal sections describe the throat, tendons and hollow between
   // collarbones. Shade the folds under the jaw and inside the shirt.
   const neck = new T.BufferGeometry()
@@ -802,6 +863,7 @@ export function makeThomas(parent, champion, tex, portrait = false) {
       ctx.fillRect(random() * 256, random() * 128, 1, 1 + random())
     }
   })
+  skinNoise.userData.software = tex.polo.userData.software
   const throat = mesh(
     torso,
     neck,
@@ -936,6 +998,7 @@ export function makeThomas(parent, champion, tex, portrait = false) {
     face,
     throat,
     stance,
+    feet,
     hands,
     hammer,
     arms,

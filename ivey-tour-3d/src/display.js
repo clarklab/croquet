@@ -138,6 +138,9 @@ export async function showRound(field, balls, champion) {
     get lite() {
       return lite
     },
+    get liveCast() {
+      return !lite || view.liveCast
+    },
     fallback() {
       if (lite) return
       view?.dispose()
@@ -182,7 +185,10 @@ export async function showRound(field, balls, champion) {
       world.hidden = true
     },
   }
-  if (failed) round.fallback()
+  if (failed) {
+    round.fallback()
+    await view.ready
+  }
   return round
 }
 

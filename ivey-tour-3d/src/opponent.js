@@ -1,3 +1,4 @@
+import { performancePose, gesture } from './performance.js'
 import * as T from 'three'
 import { mesh, group, blob, batch, makeThomas } from './models.js'
 
@@ -52,6 +53,9 @@ export function watch(
   origin,
   ball,
   time,
+  line,
+  id,
+  reduced,
 ) {
   pivot.visible = !!spot
   if (!spot) return
@@ -84,5 +88,33 @@ export function watch(
     .add(body.position)
   hands.rotation.set(0, body.rotation.y - Math.PI / 2, 0, 'YXZ')
   arms.forEach((arm) => arm.hold())
+  if (line && !reduced) {
+    const p = performancePose(line, id, false)
+    const e = p.active ? p.weight : p.weight * 0.6
+    waist.rotation.y += p.twist
+    waist.rotation.x += p.lean
+    waist.position.x += p.shift
+    face.rotation.set(
+      0.19 - 0.21 * e + p.pitch,
+      p.headTurn - p.twist,
+      p.tilt,
+      'YXZ',
+    )
+    face.userData.expression(time + 0.7, 1, 3 - 3 * e, p.mood, p.beat)
+    if (p.active && e > 0.001) {
+      // Interpolate from the live grip so the other hand can keep the
+      // mallet grounded throughout a heckle.
+      const arm = arms[id ? 0 : 1]
+      const start = arm.palm.position
+        .clone()
+        .applyQuaternion(hands.quaternion)
+        .add(hands.position)
+      const rotation = arm.palm.quaternion.clone().premultiply(hands.quaternion)
+      gesture(arm, body, id ? -1 : 1, p, line)
+      const mix = T.MathUtils.smoothstep(e, 0, 0.65)
+      arm.palm.position.lerp(start, 1 - mix)
+      arm.palm.quaternion.slerp(rotation, 1 - mix)
+    }
+  }
   update()
 }
