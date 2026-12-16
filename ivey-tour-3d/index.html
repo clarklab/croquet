@@ -66,6 +66,9 @@
           aria-label="Croquet lawn. Drag left or right to aim. Hold and release Swing to shoot."
         ></div>
         <button id="intro" hidden aria-label="Skip player introduction">
+          <span id="slate" hidden
+            ><strong></strong><small>Tap to skip ›</small></span
+          >
           <span id="playerName">Thomas Ivey<small id="venue"></small></span>
         </button>
         <button id="replay" hidden aria-label="Exit replay">
@@ -82,6 +85,7 @@
             </div>
             <button id="opponent" data-action="opponent"></button>
           </div>
+          <button id="taunt" data-action="taunt" hidden>Taunt</button>
           <div id="target"></div>
           <div id="toast" role="status"></div>
           <div id="telemetry" hidden>
@@ -99,6 +103,9 @@
             </div>
             <div id="controls"></div>
           </div>
+        </div>
+        <div id="speech" hidden role="status">
+          <strong></strong><span></span>
         </div>
       </section>
       <dialog id="popup"></dialog>

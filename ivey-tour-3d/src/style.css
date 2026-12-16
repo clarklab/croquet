@@ -1430,3 +1430,193 @@ dialog[data-screen='play'] p {
     top: calc(max(12px, env(safe-area-inset-top)) + 128px);
   }
 }
+#taunt {
+  position: absolute;
+  right: max(24px, env(safe-area-inset-right));
+  top: calc(max(22px, env(safe-area-inset-top)) + 57px);
+  width: 106px;
+  height: 32px;
+  background: #071934ef;
+  border: 1px solid #aeccecaa;
+  border-radius: 6px;
+  color: var(--gold);
+  box-shadow: 0 2px 0 #010d23;
+  text-transform: uppercase;
+  font:
+    italic 800 17px 'Barlow Condensed',
+    sans-serif;
+}
+#taunt::before {
+  content: '“';
+  display: inline-block;
+  margin-right: 3px;
+}
+#taunt::after {
+  content: '”';
+  margin-left: 3px;
+}
+#taunt:active {
+  background: #305196;
+}
+#intro.film {
+  background: linear-gradient(#010a1bd6, transparent 19% 66%, #010a1be0);
+  border-block: clamp(9px, 3.2vh, 30px) solid #02091b;
+}
+#slate {
+  display: flex;
+  position: absolute;
+  top: max(15px, env(safe-area-inset-top));
+  left: max(4%, env(safe-area-inset-left));
+  right: max(4%, env(safe-area-inset-right));
+  justify-content: space-between;
+  align-items: center;
+  text-transform: uppercase;
+  text-shadow: 0 2px 3px #010716;
+}
+#slate strong {
+  font:
+    italic 800 clamp(18px, 3vh, 27px) 'Barlow Condensed',
+    sans-serif;
+  border-left: 4px solid var(--gold);
+  padding-left: 9px;
+}
+#slate small {
+  font:
+    600 clamp(13px, 1.9vh, 16px) Barlow,
+    sans-serif;
+  text-transform: none;
+  background: #06152bc9;
+  border: 1px solid #fffa;
+  padding: 5px 9px;
+  border-radius: 4px;
+}
+#speech {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--safe) + 155px);
+  background: #04132bec;
+  border-radius: 4px;
+  padding: 7px 11px;
+  width: max-content;
+  max-width: min(92%, 510px);
+  text-align: center;
+  font:
+    600 clamp(15px, 2vh, 19px)/1.25 Barlow,
+    sans-serif;
+  text-wrap: balance;
+  box-shadow: 0 3px 12px #0003;
+}
+#speech strong {
+  color: #ffbfad;
+  text-transform: uppercase;
+  font:
+    italic 800 1.1em 'Barlow Condensed',
+    sans-serif;
+  margin-right: 8px;
+}
+#speech[data-speaker='1'] strong {
+  color: #90ccff;
+}
+#speech.rolling {
+  bottom: calc(93px + var(--safe));
+}
+#speech.reacting {
+  bottom: auto;
+  top: max(20%, 165px);
+}
+#speech.film {
+  bottom: max(8%, calc(15px + env(safe-area-inset-bottom)));
+  padding: 10px 19px 13px;
+  border-left: 4px solid #fb4952;
+  font-size: clamp(19px, 2.9vh, 28px);
+  max-width: min(92%, 680px);
+  min-width: min(60%, 300px);
+}
+#speech.film[data-speaker='1'] {
+  border-color: #4086ff;
+}
+#speech.film strong {
+  display: block;
+  letter-spacing: 0.045em;
+  margin: 0 0 3px;
+}
+.reels {
+  display: grid;
+  gap: 6px;
+}
+.reels button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px;
+  border: 1px solid #9ac6ff66;
+  border-radius: 5px;
+  text-align: left;
+  background: #fff1;
+  font-size: 18px;
+}
+.reels b {
+  font:
+    italic 800 21px 'Barlow Condensed',
+    sans-serif;
+  color: var(--gold);
+}
+.reels button:active {
+  background: #334773;
+}
+@media (max-width: 620px), (max-height: 550px) {
+  #taunt {
+    right: max(12px, env(safe-area-inset-right));
+    top: calc(max(12px, env(safe-area-inset-top)) + 55px);
+    width: 103px;
+    height: 30px;
+  }
+}
+@media (max-width: 374px) {
+  #taunt {
+    height: 24px;
+    top: calc(max(12px, env(safe-area-inset-top)) + 53px);
+    font-size: 15px;
+  }
+}
+@media (max-height: 675px) and (orientation: portrait) {
+  #speech:not(.film, .rolling, .reacting) {
+    bottom: calc(132px + var(--safe));
+    font-size: 14px;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  #taunt {
+    top: calc(max(12px, env(safe-area-inset-top)) + 49px);
+    width: 89px;
+  }
+  #speech:not(.film) {
+    bottom: 10px;
+    left: 12px;
+    transform: none;
+    max-width: 42%;
+    font-size: 14px;
+  }
+  #speech:not(.film, .rolling) {
+    bottom: 72px;
+  }
+  #speech.reacting {
+    bottom: auto;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 44%;
+  }
+  #speech.film {
+    bottom: 6%;
+    padding: 5px 12px;
+    font-size: 17px;
+  }
+  #speech.film strong {
+    display: inline;
+    margin-right: 8px;
+  }
+}

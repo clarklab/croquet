@@ -31,8 +31,8 @@ try {
     }
     pictures.push(idle)
     title.dispose()
-    const [face, polo, trousers] = await Promise.all(
-      ['face', 'polo', 'trousers'].map(async (name) => {
+    const [face, polo, trousers, preston] = await Promise.all(
+      ['face', 'polo', 'trousers', 'preston'].map(async (name) => {
         const tex = await new T.TextureLoader().loadAsync('/' + name + '.webp')
         tex.colorSpace = T.SRGBColorSpace
         return tex
@@ -55,7 +55,7 @@ try {
       const kit = { face, polo, trousers }
       const pose =
         team === 'blue'
-          ? makeBlue(scene, kit)
+          ? makeBlue(scene, { ...kit, face: preston })
           : makeThomas(scene, team === 'gold', kit)
       const sheet = document.createElement('canvas')
       sheet.width = 1024

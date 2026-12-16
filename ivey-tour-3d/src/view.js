@@ -1,3 +1,4 @@
+import { stage, resetCast } from './cinema.js'
 import { makeBlue, watch } from './opponent.js'
 import { spectatorVisible } from './match.js'
 import { replayRig } from './replay.js'
@@ -85,11 +86,12 @@ async function picture(key, limit) {
   return tex
 }
 
-function outfit() {
+function outfit(duel = false) {
   return Promise.all([
     picture('face', 1536),
     picture('polo', 768),
     picture('trousers', 512),
+    duel ? picture('preston', 1536) : null,
   ])
 }
 
@@ -142,12 +144,13 @@ export async function titleView(render, champion) {
 }
 
 export async function matchView(render, field, balls, champion) {
-  const [[face, polo, trousers], turf, gardens, panorama] = await Promise.all([
-    outfit(),
-    picture('turf', 768),
-    picture('gardens', 1024),
-    picture(['manor', 'amber', 'bay'][field.index], 1920),
-  ])
+  const [[face, polo, trousers, preston], turf, gardens, panorama] =
+    await Promise.all([
+      outfit(balls.length === 2),
+      picture('turf', 768),
+      picture('gardens', 1024),
+      picture(['manor', 'amber', 'bay'][field.index], 1920),
+    ])
   render.shadowMap.enabled = true
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(53, 1, 0.035, 120)
@@ -190,7 +193,8 @@ export async function matchView(render, field, balls, champion) {
   scene.userData.reflections = probe
   const kit = { face, polo, trousers }
   const players3D = [makeThomas(scene, champion, kit)]
-  if (balls.length === 2) players3D.push(makeBlue(scene, kit))
+  if (balls.length === 2)
+    players3D.push(makeBlue(scene, { ...kit, face: preston }))
   const sideline =
     balls.length === 2 ? softShadow(scene, 0.78, 0.58, 0.82) : null
   for (const pose of players3D)
@@ -274,7 +278,9 @@ export async function matchView(render, field, balls, champion) {
     return mats
   })
   const rig = cameraRig()
-  let aspect, goalPos
+  let aspect,
+    goalPos,
+    filmed = false
   const fragments = group(scene)
   for (let i = 0; i < 68; i++) {
     const m = blob(
@@ -325,6 +331,26 @@ export async function matchView(render, field, balls, champion) {
       resize()
     }
     if (!aspect) resize()
+    if (state.movie) {
+      filmed = true
+      stage(players3D, state.movie, camera, state.reduced)
+      blur.value = 2.3
+      portraitLight({ x: 0, z: 0 }, 0)
+      feet.visible = malletShadow.visible = fragments.visible = false
+      trails(null)
+      for (const m of [...models, ...contacts, ...shades]) m.visible = false
+      for (const top of tops) top.parent.visible = false
+      sideline.visible = false
+      wind(state.movie.elapsed, players)
+      render.shadowMap.needsUpdate = true
+      render.render(scene, camera)
+      return { x: 0, y: 0 }
+    }
+    if (filmed) {
+      resetCast(players3D)
+      for (const top of tops) top.parent.visible = true
+      filmed = false
+    }
     const b = players[turn],
       goal = field.goals[b.next] || field.goals.at(-1)
     const rolling = phase === 'roll' || phase === 'end'
@@ -414,6 +440,11 @@ export async function matchView(render, field, balls, champion) {
       malletShadow.visible = false
       blur.value = 3.1
     }
+    players3D.forEach((actor, id) =>
+      actor.rig.face.userData.speak(
+        state.speech?.speaker === id ? state.speech.mouth : 0,
+      ),
+    )
     portraitLight(
       state.reaction || intro > 0.55 ? pose : null,
       state.reaction ? 1.91 - aim : 0.56 - aim,

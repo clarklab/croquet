@@ -200,3 +200,39 @@ export function ambience(on, index = 0) {
   silence()
   outdoors()
 }
+
+// Use the same gesture-unlocked context as the mallet and crowd. Decoded
+// voice clips are short and mono. Never create another context per line.
+export async function decodeSpeech(bytes) {
+  if (!ctx) return null
+  return ctx.decodeAudioData(bytes)
+}
+export function dialogueSource(buffer, offset, blue) {
+  if (
+    !buffer ||
+    !active ||
+    ctx.state !== 'running' ||
+    offset >= buffer.duration
+  )
+    return
+  const source = ctx.createBufferSource(),
+    gain = ctx.createGain()
+  source.buffer = buffer
+  gain.gain.value = 0.91
+  source.connect(gain)
+  if (ctx.createStereoPanner) {
+    const position = ctx.createStereoPanner()
+    position.pan.value = blue ? 0.11 : -0.11
+    gain.connect(position).connect(ctx.destination)
+  } else gain.connect(ctx.destination)
+  const voice = { source, volume: gain.gain }
+  source.onended = () => voices.delete(voice)
+  voices.add(voice)
+  source.start(0, offset)
+  return () => {
+    if (voices.delete(voice)) {
+      gain.gain.setTargetAtTime(0, ctx.currentTime, 0.006)
+      source.stop(ctx.currentTime + 0.03)
+    }
+  }
+}

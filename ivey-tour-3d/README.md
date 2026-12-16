@@ -23,6 +23,12 @@ On a keyboard, use the left and right arrows to aim, Space to charge and release
 
 In solo play, finish all three lawns at par or better at the same hoop width to win the League Cup and equip the golden mallet. In a CPU or two-player round, red goes first. Red and Blue take one shot each in turn, including after clearing a hoop or hitting the other ball. The scoreboard highlights who is playing. Blue swings automatically in Vs CPU. In 2 Players, pass the device when the turn changes. The first ball to finish wins.
 
+### Speech and rivalry scenes
+
+In **Vs CPU**, Thomas faces Preston. Each lawn has its own introduction. Knocking a ball away or going out can trigger a confrontation, and each winner gets a different ending. Tap the screen to skip a scene. During a head-to-head round, press **Taunt** or T once per turn for a comeback. Both local players can use it. Solo keeps Tom’s shot reactions.
+
+Open **Pause → Dialogue & scenes** to choose voices with captions, voices alone, captions alone or silence, and to switch automatic scenes on or off. In either head-to-head mode, the same menu lets you watch all eight scenes. Gameplay waits for a scene to finish. Ordinary remarks play during the action. Reduced motion skips automatic scenes. Light graphics uses stills from the live cast. Captions stay available if audio is muted or a clip fails.
+
 ### Playing for position
 
 - **Aim blue** or **Aim red** lines up a full hit. Adjust the cut angle with the arrows, or drag to aim freely. The shot preview simulates a medium clearance while aiming, then follows the exact power during your swing. Each ball’s dots and ring show its own path and finish. Use the crosshair to return to the hoop.
@@ -56,6 +62,14 @@ For a manual deployment, the contents of `dist` can be uploaded directly or as t
 SITE_URL=https://your-site.netlify.app npm run build
 (cd dist && zip -qr ../pro-croquet-netlify.zip .)
 ```
+
+## Recording and testing dialogue
+
+The 124 short recordings in `public/voices` ship as static assets. Playing a match needs no ElevenLabs account or API key. The browser loads clips as needed and keeps up to 20 decoded clips cached. The cast uses synthetic stock voices and an original script.
+
+Edit `src/script.js` to change the dialogue. Each entry has a speaker (0 for Thomas, 1 for Preston), voice direction, caption and optional stage action. To replace a take, move the previous MP3 out of `public/voices`. With FFmpeg installed and `ELEVENLABS_API_KEY` set in the local shell, run `node art/voices.js manor-1` to record that take. Omitting the take IDs records all missing files. New recordings consume ElevenLabs credits. Raw takes stay in the ignored `screens/booth` directory. The build never invokes this tool.
+
+Run `node art/stills.js` after changing the cinematics to update the light graphics panels. `node tests/dialogue.js` and `LITE=1 node tests/dialogue.js` exercise playback, captions, skipping, pausing, the scuffle and handoff. `node tests/endings.js` plays two rounds through both endings.
 
 ## Assets and tests
 

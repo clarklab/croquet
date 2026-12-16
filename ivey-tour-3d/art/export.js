@@ -12,6 +12,9 @@ for (const name of [
     .webp({ quality: name === 'turf' ? 82 : 91 })
     .toFile('public/' + name + '.webp')
 }
+await sharp('art/preston.png')
+  .webp({ quality: 94 })
+  .toFile('public/preston.webp')
 // Compose the social card separately so crawlers don't capture interactive UI.
 const picture = await sharp('art/thomasHD.png')
   .resize({ height: 652 })

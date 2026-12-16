@@ -94,7 +94,7 @@ function painted(parent, tex, w, h, light, detail = 1) {
 // Project the same skin scan from the front and the profile, feathering
 // the transition across the cheekbones, temples and hairline. Reuse this
 // sample for both illumination terms. Coordinates below are atlas pixels.
-function complexion(skin, face, scale) {
+function complexion(skin, face, scale, rival) {
   const { material, geometry } = skin
   const { position } = geometry.attributes
   const { smoothstep, clamp } = T.MathUtils
@@ -102,6 +102,7 @@ function complexion(skin, face, scale) {
   // the reference for both poses so the corners of the moustache follow.
   const smile = [],
     regret = [],
+    speech = [],
     brows = []
   for (let i = 0; i < position.count; i++) {
     const u = position.getX(i) / scale,
@@ -130,10 +131,12 @@ function complexion(skin, face, scale) {
       -14 * corner + 18 * inner - 8 * brow - 4 * cheek + 6 * jaw,
       10 * lip + 6 * corner - 4 * cheek,
     )
+    const drop = zone(0, 701, 192, 154) * smoothstep(y, 596, 641)
+    speech.push(-s * 3 * lip, -30 * drop + 3 * lip, -8 * drop + 4 * lip)
     brows.push(0, (6 + 2 * s) * brow, 1.8 * brow)
   }
   geometry.morphTargetsRelative = true
-  geometry.morphAttributes.position = [smile, regret, brows].map(
+  geometry.morphAttributes.position = [smile, regret, brows, speech].map(
     (delta) => new T.Float32BufferAttribute(delta, 3),
   )
   // Carry the light over the cheekbones as they lift. Store the change
@@ -155,7 +158,12 @@ function complexion(skin, face, scale) {
     },
   )
   skin.updateMorphTargets()
-  hairStrands(skin, face, scale)
+  if (!rival) hairStrands(skin, face, scale)
+  const mouth = { value: 0 }
+  face.userData.speak = (weight = 0) => {
+    mouth.value = weight
+    skin.morphTargetInfluences[3] = weight
+  }
   const eyes = new T.Vector4()
   face.userData.expression = (time, look, down, mood = 0) => {
     const pulse = (t) =>
@@ -176,6 +184,8 @@ function complexion(skin, face, scale) {
     )
   }
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.voiceOpen = mouth
+    shader.uniforms.rival = { value: rival ? 1 : 0 }
     shader.uniforms.eyes = { value: eyes }
     shader.vertexShader =
       `attribute vec2 profile;
@@ -197,6 +207,8 @@ function complexion(skin, face, scale) {
       varying vec3 atlas;
       varying vec3 restNormal;
       uniform vec4 eyes;
+      uniform float voiceOpen;
+      uniform float rival;
     ` +
       shader.fragmentShader
         .replace(
@@ -224,8 +236,14 @@ function complexion(skin, face, scale) {
         glint = (1.-smoothstep(.8,3.7,length(pupil+vec2(5.,6.)))) *
           smoothstep(edge,edge+3.,y) * (1.-smoothstep(bottom-3.,bottom,y)) * (1.-eyes.x);
       }
+      // Register the second head atlas to the shared eyes and jaw rig.
+      float jawMask=smoothstep(490.,620.,y)*(1.-smoothstep(650.,830.,y));
+      st+=rival*vec2(-10.,4.+17.*jawMask)/vec2(1774.,887.);
+      float aperture = 14.*voiceOpen*(1.-smoothstep(24.,90.,x))*(1.-vProfile.y);
+      float line = y-618.+rival*2.;
+      st.y+=aperture*clamp(line*.4,-1.,1.)*(1.-smoothstep(12.,54.,abs(line)))/887.;
       vec4 skin = mix(texture2D(map, st),
-        texture2D(map, vec2(vProfile.x, vMapUv.y)), clamp(vProfile.y,0.,1.));
+        texture2D(map, vec2(vProfile.x - .012*rival, st.y)), clamp(vProfile.y,0.,1.));
       // Project the crown from above, where both side views go tangential.
       float crown = smoothstep(253.,354.,atlas.y) * (1.-smoothstep(103.,167.,atlas.z));
       crown = max(crown, smoothstep(310.,345.,atlas.y));
@@ -236,7 +254,7 @@ function complexion(skin, face, scale) {
       float beard = smoothstep(602.,704.,y) * smoothstep(.21,.83,-restNormal.y);
       vec2 chin = vec2(461.+atlas.x*.71,759.+(atlas.z-163.)*.42);
       vec3 whiskers = texture2D(map,vec2(chin.x/1774.,1.-chin.y/887.)).rgb;
-      skin.rgb = mix(skin.rgb,whiskers*.29,beard);
+      skin.rgb = mix(skin.rgb,whiskers*.29,beard*(1.-rival));
       float nape = smoothstep(1615.,1693.,1360.-atlas.z) *
         smoothstep(51.,145.,y)*(1.-smoothstep(608.,663.,y));
       vec2 rear = vec2(1592.+.22*atlas.x,57.+.81*y);
@@ -246,7 +264,13 @@ function complexion(skin, face, scale) {
       // Cast a soft contact shadow under the acetate rims.
       float shade = (1.-smoothstep(0.,13.,abs(y-359.+.0007*dx*dx))) +
         (1.-smoothstep(0.,10.,abs(y-458.+.00055*dx*dx)));
-      skin.rgb *= 1.-.23*shade*smoothstep(0.,28.,x)*(1.-smoothstep(200.,231.,x))*(1.-vProfile.y);
+      skin.rgb *= 1.-.23*(1.-rival)*shade*smoothstep(0.,28.,x)*(1.-smoothstep(200.,231.,x))*(1.-vProfile.y);
+      if(aperture>.15){
+        float edge=1.-smoothstep(aperture-.65,aperture+1.6,abs(line));
+        float tooth=(1.-smoothstep(-aperture*.42,-aperture*.25,line))*smoothstep(3.,11.,aperture);
+        vec3 cavity=mix(vec3(.051,.009,.009),vec3(.58,.46,.37),tooth);
+        skin.rgb=mix(skin.rgb,cavity,edge);
+      }
       diffuseColor *= skin;
     `,
         )
@@ -530,10 +554,10 @@ function jawShadow(throat, face) {
   }
 }
 
-export function head(parent, tex, probe, throat) {
+export function head(parent, tex, probe, throat, rival = false) {
   const g = group(parent, 0, 1.658, 0.145)
   const scale = 0.00043
-  g.scale.set(0.846, 0.767, 0.787)
+  g.scale.set(rival ? 0.814 : 0.846, rival ? 0.799 : 0.767, 0.787)
   const pt = (x, y, side) => [
     x * scale,
     (408 - y) * scale,
@@ -655,8 +679,8 @@ export function head(parent, tex, probe, throat) {
       1,
     )
   }
-  complexion(sheet.bake(), g, scale)
-  glasses(g, pt, scale, probe)
+  complexion(sheet.bake(), g, scale, rival)
+  if (!rival) glasses(g, pt, scale, probe)
   if (throat) jawShadow(throat, g)
   g.rotation.order = 'YXZ'
   return g

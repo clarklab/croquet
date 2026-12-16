@@ -4,7 +4,7 @@ import { mesh, group, blob, batch, makeThomas } from './models.js'
 // The second kit uses the same skeleton and fabric maps so swing timing
 // and the size of the mallet stay identical on both sides.
 export function makeBlue(scene, textures) {
-  const pose = makeThomas(scene, false, textures)
+  const pose = makeThomas(scene, false, { ...textures, rival: true })
   const { pivot, face } = pose.rig
   pivot.traverse((m) => {
     if (!m.isMesh) return

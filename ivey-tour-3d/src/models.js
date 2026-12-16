@@ -304,6 +304,7 @@ function grip(hands, side, portrait, skin) {
     colors = [],
     uv = [],
     indices = [],
+    extended = [],
     closed = []
   const base = new T.Color('#dd9675'),
     nail = new T.Color('#edb79c')
@@ -318,10 +319,12 @@ function grip(hands, side, portrait, skin) {
     tip = 0,
     reverse = false,
     fist = point,
+    open = point,
   ) {
     const i = verts.length / 3
     verts.push(point.x, point.y, point.z)
     closed.push(fist.x, fist.y, fist.z)
+    extended.push(open.x, open.y, open.z)
     tone.copy(base).lerp(nail, tip).multiplyScalar(light)
     colors.push(tone.r, tone.g, tone.b)
     uv.push(0.45 * f, 0.74 * t)
@@ -428,7 +431,32 @@ function grip(hands, side, portrait, skin) {
           curl *
           (thumb ? 0.005 : 0.013 * T.MathUtils.smoothstep(t, 0.47, 0.97))
         if (thumb) fist.y -= curl * 0.012
-        ring(p, i / around, t, around, j === 0, crease, nailArea, false, fist)
+        // A third pose straightens the fingers from the knuckles. Their
+        // centre lines stay separated at the tips of the open hand.
+        const open = thumb
+          ? V(
+              -0.056 + 0.09 * t - 0.54 * w * radius,
+              0.009 + 0.055 * t + 0.84 * w * radius,
+              sign * (0.006 - 0.027 * t + d * radius),
+            )
+          : V(
+              knots[0][0] * 0.001 +
+                t * (0.119 - 0.018 * Math.abs(knots[0][1] / 30)),
+              knots[0][1] * 0.001 * (1 + 0.29 * t),
+              sign * (-0.03 + 0.012 * t * t),
+            ).addScaledVector(V(0, w, d * sign), radius)
+        ring(
+          p,
+          i / around,
+          t,
+          around,
+          j === 0,
+          crease,
+          nailArea,
+          false,
+          fist,
+          open,
+        )
       }
     }
   }
@@ -483,7 +511,17 @@ function grip(hands, side, portrait, skin) {
   geo.deleteAttribute('normal')
   geo.computeVertexNormals()
   const clenchedNormals = geo.attributes.normal
-  function clench(raised) {
+  const openPositions = new T.Float32BufferAttribute(extended, 3)
+  geo.setAttribute('position', openPositions)
+  geo.deleteAttribute('normal')
+  geo.computeVertexNormals()
+  const openNormals = geo.attributes.normal
+  function clench(raised, open = false) {
+    if (open) {
+      geo.setAttribute('position', openPositions)
+      geo.setAttribute('normal', openNormals)
+      return
+    }
     geo.setAttribute('position', raised ? clenchedPositions : gripPositions)
     geo.setAttribute('normal', raised ? clenchedNormals : gripNormals)
   }
@@ -628,11 +666,9 @@ function arm(pivot, body, waist, hands, tex, side, portrait, skin) {
     palm.position.copy(restPosition)
     palm.quaternion.copy(restRotation)
   }
-  function release(center, rotation) {
-    if (palm.parent !== pivot) {
-      pivot.add(palm)
-      clench(true)
-    }
+  function release(center, rotation, open = false) {
+    if (palm.parent !== pivot) pivot.add(palm)
+    clench(true, open)
     palm.position.copy(center)
     palm.rotation.copy(rotation)
   }
@@ -775,7 +811,13 @@ export function makeThomas(parent, champion, tex, portrait = false) {
     0.11,
   )
   throat.rotation.x = 0
-  const face = head(torso, tex.face, parent.userData?.reflections, throat)
+  const face = head(
+    torso,
+    tex.face,
+    parent.userData?.reflections,
+    throat,
+    tex.rival,
+  )
   face.rotation.y = -0.105
   const hands = group(pivot)
   const hammer = mallet(hands, champion)

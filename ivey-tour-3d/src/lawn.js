@@ -49,8 +49,60 @@ export function lawnView(canvas, field, balls, champion) {
     c.fillStyle = color
     c.fill()
   }
+  // Cut between stills rendered from the same live cast on phones
+  // without WebGL. Reuse the audio clock and the full subtitle track.
+  let panels, previous
+  function theatre(shot) {
+    if (!panels) {
+      panels = {}
+      for (const key of [
+        'wide',
+        'tom',
+        'preston',
+        'square',
+        'clash',
+        'sulk',
+        'offer',
+        'snub',
+        'indicate',
+        'flinch',
+        'challenge',
+        'windup',
+        'slap',
+      ])
+        panels[key] = image('scenes/' + key)
+    }
+    const key =
+      shot.action === 'inspect'
+        ? 'tom'
+        : shot.action === 'recoil'
+          ? 'sulk'
+          : shot.action ||
+            (!shot.index ? 'wide' : shot.speaker ? 'preston' : 'tom')
+    if (panels[key]?.naturalWidth) previous = panels[key]
+    const pic = previous
+    c.fillStyle = '#051125'
+    c.fillRect(0, 0, w, h)
+    if (!pic) return
+    const scale = Math.min(w / pic.width, h / pic.height)
+    const wide = key !== 'tom' && key !== 'preston'
+    const k = wide
+      ? scale
+      : Math.min(1.36 * scale, Math.max(w / pic.width, h / pic.height))
+    c.drawImage(
+      pic,
+      (w - pic.width * k) / 2,
+      (h - pic.height * k) / 2,
+      pic.width * k,
+      pic.height * k,
+    )
+  }
   function draw(s, elapsed) {
     if (!w || !h) resize()
+    if (s.movie) {
+      theatre(s.movie)
+      return { x: 0, y: 0 }
+    }
     const player = jerseys[s.turn]
     const ball = balls[s.turn]
     const goal = field.goals[ball.next] || field.goals.at(-1)

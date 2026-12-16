@@ -11,6 +11,8 @@ import {
 import { showTitle, showRound } from './display.js'
 import { $, icon, small, btn, map, pad } from './ui.js'
 import * as audio from './sound.js'
+import * as booth from './booth.js'
+import { scenes } from './script.js'
 import {
   courses,
   field,
@@ -92,6 +94,7 @@ soundIcon()
 showTitle(unlocked())
 function modal(id, title, html, closable = true) {
   audio.roll(0)
+  booth.pause()
   popup.dataset.screen = screen = id
   hold = drag = null
   popup.innerHTML =
@@ -114,11 +117,12 @@ function modal(id, title, html, closable = true) {
 function close() {
   screen = ''
   popup.close()
+  booth.resume()
   last = performance.now()
 }
 function back() {
   if (screen === 'finish' || loading) return
-  if (['help', 'confirm', 'restart'].includes(screen) && state) pause()
+  if (['help', 'confirm', 'restart', 'booth'].includes(screen) && state) pause()
   else close()
 }
 popup.addEventListener('cancel', (e) => {
@@ -214,7 +218,7 @@ function menus(records = false) {
           '</div><p>' +
           [
             'Make par on all three lawns to win the League Cup.',
-            'You play Red. Alternate shots with the CPU.',
+            'You play Red. Preston plays Blue. Tap a scene to skip.',
             'Pass the device after each shot. Red goes first.',
           ][mode] +
           '</p>' +
@@ -234,11 +238,13 @@ function help() {
       '<p><strong>05 &nbsp; Play a clearance</strong><br>Tap Aim red or Aim blue, then use the arrows to cut across the other ball. Red and blue dots show where each ball will go. Hold Swing to see the paths change with power. Tap the crosshair to aim for the hoop again.</p>' +
       '<p><strong>06 &nbsp; Control the leave</strong><br>Use Drive for a normal stroke. On close hits, Stop adds backspin to leave your ball near contact. Follow adds topspin to roll on. Grass wears off the spin over distance. Try leaving your ball between the opponent and their next hoop to block their shot.</p>' +
       '<p><strong>07 &nbsp; Out of bounds</strong><br>A ball touching the white boundary sits out until its next turn. Play back in from where it went out. There is no extra stroke.</p>' +
+      '<p><strong>08 &nbsp; Rivalry</strong><br>In Vs CPU, tap Taunt before a shot to wind up Preston. Tap any scene to skip. Open Pause → Dialogue &amp; scenes to adjust voices and captions or watch any scene in a head-to-head match.</p>' +
       btn('Got it', 'back', 'check', true),
   )
 }
 function replayButton() {
   return !view.lite &&
+    !state.movie &&
     state.record &&
     (state.phase !== 'roll' || state.reaction)
     ? btn('Replay last shot', 'replay', 'replay')
@@ -297,10 +303,38 @@ function pause() {
         'audio',
         audio.enabled ? 'sound' : 'mute',
       ) +
+      btn('Dialogue &amp; scenes', 'booth', 'sound') +
       btn('How to play', 'help', 'help') +
       (view.lite ? '' : btn('Use light graphics', 'lite')) +
       btn('Restart round', 'restart') +
       btn('Main menu', 'confirm'),
+  )
+}
+function boothMenu() {
+  modal(
+    'booth',
+    'Dialogue &amp; scenes',
+    btn(booth.label(), 'voices', 'sound') +
+      btn(booth.auto ? 'Auto scenes on' : 'Auto scenes off', 'movies') +
+      (!booth.enabled()
+        ? '<p>Enable voices or captions above to watch scenes.</p>'
+        : mode
+          ? '<p><strong>Rivalry theatre</strong><br>Watch a scene without changing the score.</p><div class="reels">' +
+            Object.entries(scenes)
+              .map(
+                ([key, [title]], i) =>
+                  '<button data-action="film-' +
+                  key +
+                  '"><b>' +
+                  pad(i + 1) +
+                  '</b>' +
+                  title +
+                  '</button>',
+              )
+              .join('') +
+            '</div>'
+          : '<p>Start a Vs CPU round to watch Thomas and Preston go head to head.</p>') +
+      btn('Back', 'back', null, true),
   )
 }
 function showMap() {
@@ -314,6 +348,8 @@ function showMap() {
   map(popup.querySelector('canvas'), arena, balls, state.turn)
 }
 function menu() {
+  booth.stop()
+  resetSlate()
   close()
   cancelAnimationFrame(request)
   view?.dispose()
@@ -324,6 +360,12 @@ function menu() {
   showTitle(unlocked())
 }
 function finish(winner) {
+  if (automatic() && !state.finale) {
+    state.finale = true
+    showScene(winner ? 'blueWins' : 'redWins', () => finish(winner))
+    return
+  }
+  booth.stop()
   state.phase = 'end'
   const n = balls[winner].shots
   const prior = cups()
@@ -336,7 +378,7 @@ function finish(winner) {
   const label = won
     ? 'League champion!'
     : mode
-      ? player(winner) + ' wins!'
+      ? winLabel(winner)
       : n < arena.par
         ? 'Under par!'
         : n === arena.par
@@ -375,8 +417,50 @@ function finish(winner) {
   )
 }
 const introduced = new Set()
+const automatic = () =>
+  mode === 1 && booth.auto && booth.enabled() && !reduced.matches
+function resetSlate() {
+  $('intro').classList.remove('film')
+  $('intro').setAttribute('aria-label', 'Skip player introduction')
+  $('slate').hidden = true
+  $('playerName').hidden = false
+  $('intro').hidden = true
+}
+function showScene(key, done) {
+  cancelInput()
+  audio.roll(0)
+  state.introTime = 3
+  state.movie = booth.movie(key)
+  state.curtain = 2
+  state.reduced = reduced.matches
+  state.afterMovie = done
+  state.speech = null
+  $('hud').hidden = true
+  $('intro').classList.add('film')
+  $('intro').setAttribute('aria-label', 'Skip scene')
+  $('playerName').hidden = true
+  $('slate').querySelector('strong').textContent = scenes[key][0]
+  $('slate').hidden = false
+  $('intro').hidden = false
+}
+function leaveScene() {
+  booth.stop()
+  const done = state.afterMovie
+  state.movie = state.afterMovie = null
+  resetSlate()
+  $('hud').hidden = false
+  last = performance.now()
+  done?.()
+}
+function playScene(key) {
+  if (!mode || !scenes[key]) return
+  const done = state.afterMovie
+  close()
+  showScene(key, done)
+}
 function skipIntro() {
   if (!state) return
+  if (state.movie) return leaveScene()
   state.introTime = 3
   $('hud').hidden = false
   $('intro').hidden = true
@@ -385,6 +469,10 @@ $('intro').addEventListener('click', skipIntro)
 async function start() {
   if (loading) return
   loading = true
+  booth.stop()
+  resetSlate()
+  const opening = ['manor', 'grove', 'bay'][course]
+  if (automatic()) booth.warm(opening)
   cancelAnimationFrame(request)
   modal('loading', courses[course].name, '<p>Preparing the lawn…</p>', false)
   await new Promise((resolve) =>
@@ -421,6 +509,8 @@ async function start() {
     carry = 0
     audio.ambience(true, course)
     close()
+    if (automatic()) showScene(opening)
+    else if (!mode) booth.say('opening')
     request = requestAnimationFrame(frame)
   } catch (e) {
     console.error(e)
@@ -460,7 +550,25 @@ document.addEventListener('click', (e) => {
     menus()
     return
   }
+  if (a.startsWith('film-')) return playScene(a.slice(5))
   switch (a) {
+    case 'booth':
+      boothMenu()
+      break
+    case 'voices':
+      booth.cycle()
+      boothMenu()
+      break
+    case 'movies':
+      booth.toggleScenes()
+      boothMenu()
+      break
+    case 'taunt':
+      if (ready() && mode && !state.taunted) {
+        state.taunted = true
+        booth.taunt(state.turn)
+      }
+      break
     case 'precision':
     case 'club':
       precision = a === 'precision'
@@ -547,9 +655,12 @@ document.addEventListener('click', (e) => {
 const active = () => balls[state.turn],
   goal = () => arena.goals[active().next]
 const cpu = () => mode === 1 && state.turn === 1
-const ready = () => state && !screen && !cpu() && state.phase === 'aim'
+const ready = () =>
+  state && !state.movie && !screen && !cpu() && state.phase === 'aim'
 const player = (i) =>
   i === 1 ? (mode === 1 ? 'CPU' : 'Blue') : mode === 1 ? 'You' : 'Red'
+const winLabel = (i) =>
+  mode === 1 ? (i ? 'Preston wins!' : 'You win!') : player(i) + ' wins!'
 function resetShot(first = false) {
   replaceBall(active(), balls[1 - state.turn])
   const b = active(),
@@ -563,6 +674,10 @@ function resetShot(first = false) {
     guide: null,
     stroke: 'drive',
     wentOut: false,
+    taunted: false,
+    helped: false,
+    exitBall: null,
+    heckled: false,
     parked: balls[1 - state.turn]?.out ? 1 - state.turn : null,
     plan,
     power: 0,
@@ -670,6 +785,7 @@ function hitEvent(type, b, v) {
   if (state.winner !== null) return
   if (type === 'out') {
     state.wentOut = true
+    state.exitBall = balls.indexOf(b)
     tell(
       (mode ? (balls.indexOf(b) ? 'Blue' : 'Red') + ' · ' : '') +
         'Out of bounds',
@@ -684,9 +800,12 @@ function hitEvent(type, b, v) {
       view.burst(b, state.time)
       state.winner = balls.indexOf(b)
       state.winTime = state.time
+      if (!automatic())
+        booth.say(mode ? (state.winner ? 'blueWin' : 'redWin') : 'soloWin')
       tell('Peg hit!', 2)
     } else {
       if (b === active()) state.passed = true
+      else state.helped = true
       tell(
         (b !== active() ? player(balls.indexOf(b)) + ' · ' : '') +
           'Hoop ' +
@@ -705,7 +824,44 @@ function hitEvent(type, b, v) {
     tell('Off the post!', 0.88)
   }
 }
+function remark() {
+  const s = state
+  if (s.winner !== null) return
+  if (s.helped) {
+    if (Math.random() < 0.5) return booth.say('helped', 1 - s.turn)
+    return booth.say(s.turn ? 'helpRed' : 'helpBlue')
+  }
+  if (s.wentOut) {
+    if (s.roquet && s.turn === 0 && s.exitBall === 1)
+      return booth.say('clearance')
+    return booth.say(s.exitBall ? 'blueOut' : 'redOut')
+  }
+  if (s.passed) {
+    if (s.turn) return booth.say('blueHoop')
+    return booth.say(mode && Math.random() < 0.4 ? 'envy' : 'redHoop')
+  }
+  if (s.roquet) return booth.say(s.turn ? 'blueHit' : 'redHit')
+  if (s.post) return booth.say(s.turn ? 'bluePost' : 'redPost')
+  if (!s.turn && s.travel < 0.72) return booth.say('redShort')
+  if (distance(active(), goal()) < 1.5 && !s.turn) return booth.say('approach')
+  if (s.turn && Math.random() < 0.72) booth.say('blueMiss')
+}
+function incident(s) {
+  if (!automatic() || s.incident || s.winner !== null) return null
+  if (s.roquet) return s.turn ? 'slaps' : 'scuffle'
+  if (s.wentOut && !s.turn) return 'dispute'
+  return null
+}
 function nextTurn() {
+  const key = incident(state)
+  if (key) {
+    state.incident = true
+    showScene(key, passTurn)
+    return
+  }
+  passTurn()
+}
+function passTurn() {
   // Every completed non-winning stroke passes play, including a hoop or roquet.
   if (mode) state.turn = 1 - state.turn
   resetShot()
@@ -744,7 +900,7 @@ function cutaway(kind) {
   caption.querySelector('strong').textContent =
     kind === 'win'
       ? mode
-        ? player(s.winner) + ' wins!'
+        ? winLabel(s.winner)
         : 'Peg hit!'
       : s.passed
         ? 'Hoop ' + active().next + ' cleared!'
@@ -773,6 +929,17 @@ function animate(delta) {
     return
   }
   if (s.phase === 'aim') {
+    if (
+      mode === 1 &&
+      !cpu() &&
+      s.phaseTime > 13 &&
+      !s.heckled &&
+      !s.taunted &&
+      !booth.busy()
+    ) {
+      s.heckled = true
+      booth.say('taunt', 1)
+    }
     if (cpu()) {
       s.aim += wrap(s.bot.aim - s.aim) * (1 - Math.exp(-delta * 6))
       if (s.phaseTime > 1.65) {
@@ -826,7 +993,10 @@ function animate(delta) {
       const moving = step(arena, balls, hitEvent)
       s.travel += Math.hypot(x - b.x, z - b.z)
       if (!moving) {
-        if (!s.stopped) s.stopped = s.time
+        if (!s.stopped) {
+          s.stopped = s.time
+          if (!incident(s)) remark()
+        }
         if (s.winner === null && !s.wentOut && s.time - s.stopped > 0.21) {
           cutaway(
             s.passed
@@ -856,7 +1026,12 @@ function animate(delta) {
     audio.roll(Math.max(...balls.map((a) => Math.hypot(a.vx, a.vz))))
     if (s.winner !== null && s.time - s.winTime > 0.96) {
       if (s.winner === s.turn) cutaway('win')
-      if (!s.reaction && s.time - s.winTime > 1.45) finish(s.winner)
+      if (
+        !s.reaction &&
+        s.time - s.winTime > 1.45 &&
+        (!booth.busy() || automatic() || s.time - s.winTime > 4.5)
+      )
+        finish(s.winner)
     }
   }
 }
@@ -901,6 +1076,29 @@ function frame(now) {
   if (screen || document.hidden) return
   const elapsed = clamp((now - last) / 1000, 0, 0.068)
   last = now
+  // Present the first pose before starting the recording. In particular,
+  // shader compilation on a cold GPU can outlast an entire opening line.
+  if (state.movie && state.curtain > 0) {
+    view.draw(state, elapsed)
+    state.curtain--
+    return
+  }
+  state.speech = booth.tick()
+  if (state.movie) {
+    if (!state.speech) leaveScene()
+    else {
+      if (
+        ['clash', 'slap'].includes(state.movie.action) &&
+        state.movie.age > 0.14 &&
+        !state.movie.contact
+      ) {
+        state.movie.contact = true
+        audio.effect('roquet', 1.3)
+      }
+      view.draw(state, elapsed)
+    }
+    return
+  }
   if (view.lite && state.introTime < 2.12) skipIntro()
   if (state.introTime < 2.12) {
     state.introTime += elapsed
@@ -908,6 +1106,7 @@ function frame(now) {
     if (state.introTime >= 2.12) skipIntro()
   }
   animate(elapsed)
+  if (state.movie || state.phase === 'end') return
   const b = active(),
     g = goal(),
     s = state
@@ -920,6 +1119,9 @@ function frame(now) {
   const guide = s.guide
   const other = balls[1 - s.turn]
   $('tactics').hidden = roll || cpu()
+  $('taunt').hidden = !mode || !ready() || !booth.enabled() || s.taunted
+  $('speech').classList.toggle('rolling', roll)
+  $('speech').classList.toggle('reacting', !!s.reaction)
   $('tactics').classList.toggle('duel', !!mode)
   for (const button of $('strokes').children) {
     button.setAttribute('aria-pressed', button.dataset.action === s.stroke)
@@ -1051,6 +1253,13 @@ window.addEventListener('pointercancel', cancelInput)
 window.addEventListener('keydown', (e) => {
   if (screen === 'replay' && e.code === 'Escape') endReplay()
   if (screen || !state) return
+  if (state.movie) {
+    if (['Space', 'Enter', 'Escape'].includes(e.code)) {
+      e.preventDefault()
+      if (!e.repeat) leaveScene()
+    }
+    return
+  }
   if (state.introTime < 2.12) skipIntro()
   if (['Space', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(e.code))
     e.preventDefault()
@@ -1062,6 +1271,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') charge()
   if (ready() && ['Digit1', 'Digit2', 'Digit3'].includes(e.code))
     state.stroke = ['stop', 'drive', 'follow'][+e.code.at(-1) - 1]
+  if (ready() && e.code === 'KeyT' && mode && booth.enabled())
+    $('taunt').click()
   if (ready() && e.code === 'KeyB' && mode) $('opponent').click()
   if (ready() && e.code === 'KeyC') $('aim').click()
   if (e.code === 'ArrowLeft' || e.code === 'ArrowRight')
